@@ -47,9 +47,10 @@ export default {
   data() {
     return {
       segments: [],
-      targets: {},
-      pendingCount: 0,
-      nudgeQueue: Promise.resolve(),
+      pendingDeltas: {},
+      queue: [],
+      processing: false,
+      epoch: 0,
       // { id, kind: 'segment' | 'transition' } while a preview runs
       preview: null,
       steps: [
@@ -73,11 +74,12 @@ export default {
       return this.$store.getters['getCurrentPlaybackSessionId']
     },
     displaySegments() {
-      return this.segments.map((seg) => (this.targets[seg.id] ? { ...seg, ...this.targets[seg.id] } : seg))
+      return this.segments.map((seg) => this.withPending(seg))
     }
   },
   watch: {
     show(newVal) {
+      this.resetQueue()
       if (newVal) {
         this.preview = null
         this.loadSegments()
@@ -85,6 +87,7 @@ export default {
     },
     sessionId() {
       // Native preview state can be dropped on session change without onPreviewEnded
+      this.resetQueue()
       this.preview = null
       this.loadSegments()
     }
@@ -108,28 +111,60 @@ export default {
         console.error('[SegmentsModal] Failed to load segments', error)
       }
     },
-    nudge(segment, edge, delta) {
-      // Compute from the latest requested values so rapid taps accumulate
-      const base = this.targets[segment.id] || { startMs: segment.startMs, endMs: segment.endMs }
-      const target = {
-        startMs: edge === 'start' ? base.startMs + delta : base.startMs,
-        endMs: edge === 'end' ? base.endMs + delta : base.endMs
-      }
-      this.targets = { ...this.targets, [segment.id]: target }
-      this.pendingCount++
-      // Serialize native calls so they apply in tap order
-      this.nudgeQueue = this.nudgeQueue.then(async () => {
-        try {
-          await AbsSegments.updateSegment({ id: segment.id, ...target })
-        } catch (error) {
-          // Drop the queued targets for this segment and restore the stored values
-          const { [segment.id]: dropped, ...rest } = this.targets
-          this.targets = rest
-          this.$toast.error(this.$strings.ToastSegmentInvalid)
+    withPending(seg) {
+      const d = this.pendingDeltas[seg.id]
+      return d ? { ...seg, startMs: seg.startMs + d.start, endMs: seg.endMs + d.end } : seg
+    },
+    nudge(segment, edge, deltaMs) {
+      this.queue.push({ id: segment.id, edge, deltaMs })
+      this.addPending(segment.id, edge, deltaMs)
+      this.processQueue()
+    },
+    addPending(id, edge, deltaMs) {
+      const cur = this.pendingDeltas[id] || { start: 0, end: 0 }
+      this.pendingDeltas = { ...this.pendingDeltas, [id]: { ...cur, [edge]: cur[edge] + deltaMs } }
+    },
+    resetQueue() {
+      // Invalidates a running processQueue loop and drops pending items
+      this.epoch++
+      this.queue = []
+      this.pendingDeltas = {}
+      this.processing = false
+    },
+    async processQueue() {
+      if (this.processing) return
+      this.processing = true
+      const epoch = this.epoch
+      try {
+        while (this.queue.length && epoch === this.epoch) {
+          const item = this.queue.shift()
+          try {
+            // Apply the delta on top of the last confirmed segment
+            const seg = this.segments.find((s) => s.id === item.id)
+            if (seg) {
+              const startMs = item.edge === 'start' ? seg.startMs + item.deltaMs : seg.startMs
+              const endMs = item.edge === 'end' ? seg.endMs + item.deltaMs : seg.endMs
+              const res = await AbsSegments.updateSegment({ id: item.id, startMs, endMs })
+              if (epoch === this.epoch && res?.segment) {
+                this.segments = this.segments.map((s) => (s.id === item.id ? res.segment : s))
+              }
+            }
+          } catch (error) {
+            // Drop this item; later deltas still apply on top of the confirmed value
+            if (epoch === this.epoch) {
+              try {
+                this.$toast.error(this.$strings.ToastSegmentInvalid)
+              } catch (e) {
+                console.error('[SegmentsModal] Toast failed', e)
+              }
+            }
+          } finally {
+            if (epoch === this.epoch) this.addPending(item.id, item.edge, -item.deltaMs)
+          }
         }
-        if (--this.pendingCount === 0) this.targets = {}
-        if (!this.pendingCount) await this.loadSegments()
-      })
+      } finally {
+        if (epoch === this.epoch) this.processing = false
+      }
     },
     async deleteSegment(segment) {
       try {
