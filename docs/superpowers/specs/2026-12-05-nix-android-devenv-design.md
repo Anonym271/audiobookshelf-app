@@ -23,6 +23,10 @@ Reproducible Android-only dev environment for this repo (Nuxt 2 + Capacitor 7 + 
 - Android SDK is unfree: flake must set `android_sdk.accept_license = true` and `allowUnfree` for the used pkgs.
 - User's existing Android Studio at `~/Android/android-studio` is to be deleted by the user; not our concern.
 
+## Amendments found during implementation
+- `nodejs_20` is gone from nixpkgs (EOL) → Node 22 + `NODE_OPTIONS=--openssl-legacy-provider`; Nuxt 2 builds fine on it.
+- Capacitor 7 compiles with Java release 21 → `JAVA_HOME` is JDK 21; JDK 17 is exposed via `-Dorg.gradle.java.installations.paths` for `jvmToolchain(17)`.
+
 ## Approaches considered
 - **A. nixpkgs `androidenv.composeAndroidPackages` in a flake (chosen).** No extra inputs; trade-off: SDK versions in nixpkgs may lag.
 - B. `android-nixpkgs` (tadfisher): fresher SDK, but extra community input. Fallback only if A cannot provide platform 36.
