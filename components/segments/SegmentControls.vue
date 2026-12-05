@@ -4,8 +4,8 @@
       <p class="text-xs whitespace-nowrap">{{ $strings.LabelSegmentMarking }}</p>
       <span class="material-symbols text-xl cursor-pointer ml-0.5" @click.stop="cancelMarking">close</span>
     </div>
-    <span class="material-symbols text-3xl cursor-pointer" :class="pendingStartMs !== null ? 'text-success' : 'text-fg-muted'" @click.stop="toggleMarking">content_cut</span>
-    <span class="material-symbols text-3xl text-fg-muted cursor-pointer ml-2" @click.stop="$emit('open')">segment</span>
+    <span class="material-symbols text-3xl cursor-pointer" :class="!accurate ? 'text-fg-muted opacity-50' : pendingStartMs !== null ? 'text-success' : 'text-fg-muted'" @click.stop="toggleMarking">content_cut</span>
+    <span class="material-symbols text-3xl text-fg-muted cursor-pointer ml-2" :class="{ 'opacity-50': !accurate }" @click.stop="openSegments">segment</span>
   </div>
 </template>
 
@@ -16,6 +16,7 @@ export default {
   data() {
     return {
       available: false,
+      accurate: false,
       pendingStartMs: null
     }
   },
@@ -35,15 +36,30 @@ export default {
       try {
         const data = await AbsSegments.getSegments()
         this.available = !!data?.available
+        this.accurate = !!data?.accurate
+        if (!this.accurate) this.pendingStartMs = null
       } catch (error) {
         console.error('[SegmentControls] Failed to load availability', error)
         this.available = false
+        this.accurate = false
+        this.pendingStartMs = null
       }
     },
     cancelMarking() {
       this.pendingStartMs = null
     },
+    notifyNeedAccurate() {
+      this.$toast.info(this.$strings.ToastSegmentsNeedAccurateSeeking)
+    },
+    openSegments() {
+      if (!this.accurate) return this.notifyNeedAccurate()
+      this.$emit('open')
+    },
     async toggleMarking() {
+      if (!this.accurate) {
+        this.pendingStartMs = null
+        return this.notifyNeedAccurate()
+      }
       let value
       try {
         ;({ value } = await AbsSegments.getCurrentTimeMs())
