@@ -203,6 +203,22 @@ class SegmentSkipManager(private val service: PlayerNotificationService) {
     SegmentEvents.listener?.onInsideSegment(SegmentLogic.segmentAt(segments, to)?.id)
   }
 
+  /**
+   * Runs a seek that is not user initiated (e.g. auto-rewind). Its SEEK discontinuity is swallowed,
+   * and if it lands inside a segment the position moves to the end of that segment.
+   */
+  fun runAutomaticSeek(block: () -> Unit) {
+    if (!isActive) {
+      block()
+      return
+    }
+    pendingInternalSeeks++
+    block()
+    val inside = SegmentLogic.segmentAt(segments, service.getCurrentTime())
+    if (inside != null) internalSeek(SegmentLogic.chainEnd(segments, inside))
+    emitInside()
+  }
+
   private fun internalSeek(ms: Long) {
     pendingInternalSeeks++
     service.seekPlayer(ms)

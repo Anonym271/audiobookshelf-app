@@ -328,7 +328,7 @@ constructor(private val playerNotificationService: PlayerNotificationService) {
                 tag,
                 "Auto sleep timer auto rewind seeking back ${deviceSettings.autoSleepTimerAutoRewindTime}ms"
         )
-        playerNotificationService.seekBackward(deviceSettings.autoSleepTimerAutoRewindTime)
+        playerNotificationService.segmentSkipManager.runAutomaticSeek { playerNotificationService.seekBackward(deviceSettings.autoSleepTimerAutoRewindTime) } // segment-skip
       }
     }
   }

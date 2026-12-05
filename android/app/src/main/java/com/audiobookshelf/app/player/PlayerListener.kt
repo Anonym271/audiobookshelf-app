@@ -87,7 +87,7 @@ class PlayerListener(var playerNotificationService:PlayerNotificationService) : 
 //        }
 
         if (seekBackTime > 0L) {
-          playerNotificationService.seekBackward(seekBackTime)
+          playerNotificationService.segmentSkipManager.runAutomaticSeek { playerNotificationService.seekBackward(seekBackTime) } // segment-skip
         }
       }
     } else {
