@@ -9,8 +9,11 @@ import java.util.UUID
 /** Skips locally stored segments during playback using ExoPlayer position messages. */
 class SegmentSkipManager(private val service: PlayerNotificationService) {
   private val tag = "SegmentSkip"
+  private val PREVIEW_CONTEXT_MS = 5000L
 
   private data class Marker(val segmentId: String, val isStart: Boolean)
+
+  private object StopMarker
 
   private var key: String? = null
   private var segments: List<SkipSegment> = emptyList()
@@ -22,15 +25,23 @@ class SegmentSkipManager(private val service: PlayerNotificationService) {
   private var pendingInternalSeeks = 0
   private var expectedLandingMs: Long? = null
 
+  // Preview state: restoreMs != null while a preview is active
+  private var previewRestoreMs: Long? = null
+  private var previewSegmentId: String? = null
+  private var previewIsTransition = false
+  private var previewStopMessage: PlayerMessage? = null
+
   private val isActive: Boolean
     get() = service.currentPlayer === service.mPlayer
 
   fun onSessionPrepared() {
     if (!isActive) return
     cancelMessages()
+    resetPreview()
     suppressed.clear()
     lastSkipped = null
     pendingInternalSeeks = 0
+    expectedLandingMs = null
     val session = service.currentPlaybackSession
     key =
         if (session != null && session.isPodcastEpisode) {
@@ -56,8 +67,9 @@ class SegmentSkipManager(private val service: PlayerNotificationService) {
       }
       return
     }
-    // Manual seek: forget undo suppression
+    // Manual seek: forget undo suppression and end any preview without restoring
     suppressed.clear()
+    if (previewRestoreMs != null) endPreview(restore = false)
     emitInside()
   }
 
@@ -105,6 +117,8 @@ class SegmentSkipManager(private val service: PlayerNotificationService) {
 
   fun clear() {
     cancelMessages()
+    resetPreview()
+    expectedLandingMs = null
     segments = emptyList()
     key = null
     suppressed.clear()
@@ -152,7 +166,7 @@ class SegmentSkipManager(private val service: PlayerNotificationService) {
     val (window, offset) = SegmentLogic.toTrackPosition(ms, offsets)
     messages.add(
         service.mPlayer
-            .createMessage { _, payload -> handle(payload as Marker, ms) }
+            .createMessage { _, payload -> handle(payload ?: return@createMessage, ms) }
             .setLooper(Looper.getMainLooper())
             .setPosition(window, offset)
             .setPayload(Marker(segmentId, isStart))
@@ -167,9 +181,14 @@ class SegmentSkipManager(private val service: PlayerNotificationService) {
         List(session.audioTracks.size) { session.getTrackStartOffsetMs(it) }
       } ?: emptyList()
 
-  private fun handle(marker: Marker, scheduledMs: Long) {
+  private fun handle(marker: Any, scheduledMs: Long) {
     if (!isActive) return
-    Log.d(tag, "message ${if (marker.isStart) "start" else "end"} scheduled=$scheduledMs actual=${service.getCurrentTime()}")
+    Log.d(tag, "message ${marker} scheduled=$scheduledMs actual=${service.getCurrentTime()}")
+    if (marker is StopMarker) {
+      endPreview(restore = true)
+      return
+    }
+    marker as Marker
     if (marker.isStart) {
       if (marker.segmentId in suppressed) return
       val segment = segments.find { it.id == marker.segmentId } ?: return
@@ -186,8 +205,14 @@ class SegmentSkipManager(private val service: PlayerNotificationService) {
     val from = service.getCurrentTime()
     val duration = service.getDuration()
     val to = SegmentLogic.chainEnd(segments, segment)
+    val outro = SegmentLogic.isOutro(to, duration)
+    if (outro && previewRestoreMs != null && previewIsTransition) {
+      // Transition preview of an outro: do not end the episode
+      endPreview(restore = true)
+      return
+    }
     lastSkipped = segment
-    if (SegmentLogic.isOutro(to, duration)) {
+    if (outro) {
       val lastIndex = service.mPlayer.mediaItemCount - 1
       val lastDurationMs =
           service.currentPlaybackSession?.audioTracks?.lastOrNull()?.durationMs ?: 0L
@@ -201,6 +226,84 @@ class SegmentSkipManager(private val service: PlayerNotificationService) {
     SegmentEvents.listener?.onSegmentSkipped(segment.id, from, to)
     // The end message may not be delivered when landing exactly on the end
     SegmentEvents.listener?.onInsideSegment(SegmentLogic.segmentAt(segments, to)?.id)
+    if (previewRestoreMs != null && previewIsTransition && previewStopMessage == null) {
+      scheduleStop(to + PREVIEW_CONTEXT_MS)
+    }
+  }
+
+  /** Plays the segment itself, then pauses and returns to the original position. */
+  fun previewSegment(id: String) {
+    if (!isActive) return
+    val segment = segments.find { it.id == id } ?: return
+    beginPreview(segment.id, transition = false)
+    suppressed.add(id)
+    internalSeek(segment.startMs)
+    scheduleStop(segment.endMs)
+    service.play()
+  }
+
+  /** Plays the lead-in, the skip and the lead-out around a segment, then restores. */
+  fun previewTransition(id: String) {
+    if (!isActive) return
+    val segment = segments.find { it.id == id } ?: return
+    beginPreview(segment.id, transition = true)
+    internalSeek(maxOf(0L, segment.startMs - PREVIEW_CONTEXT_MS))
+    service.play()
+  }
+
+  fun stopPreview() {
+    if (!isActive || previewRestoreMs == null) return
+    endPreview(restore = true)
+  }
+
+  /** Called when the player starts or stops playing; a pause ends a running preview. */
+  fun onPlayingChanged(isPlaying: Boolean) {
+    if (!isPlaying && previewRestoreMs != null) endPreview(restore = false)
+  }
+
+  private fun beginPreview(segmentId: String, transition: Boolean) {
+    // Keep the original restore position when switching between previews
+    val restore = previewRestoreMs ?: service.getCurrentTime()
+    previewStopMessage?.cancel()
+    previewStopMessage = null
+    previewSegmentId?.let { suppressed.remove(it) }
+    previewRestoreMs = restore
+    previewSegmentId = segmentId
+    previewIsTransition = transition
+  }
+
+  private fun scheduleStop(ms: Long) {
+    val offsets = trackOffsets()
+    val (window, offset) = SegmentLogic.toTrackPosition(ms, offsets)
+    previewStopMessage =
+        service.mPlayer
+            .createMessage { _, payload -> handle(payload ?: return@createMessage, ms) }
+            .setLooper(Looper.getMainLooper())
+            .setPosition(window, offset)
+            .setPayload(StopMarker)
+            .setDeleteAfterDelivery(true)
+            .send()
+  }
+
+  private fun resetPreview() {
+    previewStopMessage?.cancel()
+    previewStopMessage = null
+    previewRestoreMs = null
+    previewSegmentId = null
+    previewIsTransition = false
+  }
+
+  private fun endPreview(restore: Boolean) {
+    val restoreMs = previewRestoreMs ?: return
+    val segmentId = previewSegmentId
+    // Clear state first so our own pause and seek are not treated as user actions
+    resetPreview()
+    segmentId?.let { suppressed.remove(it) }
+    if (restore) {
+      service.pause()
+      internalSeek(restoreMs)
+    }
+    SegmentEvents.listener?.onPreviewEnded()
   }
 
   /**
@@ -212,7 +315,7 @@ class SegmentSkipManager(private val service: PlayerNotificationService) {
       block()
       return
     }
-    pendingInternalSeeks++
+    if (service.mPlayer.mediaItemCount > 0) pendingInternalSeeks++
     block()
     val inside = SegmentLogic.segmentAt(segments, service.getCurrentTime())
     if (inside != null) internalSeek(SegmentLogic.chainEnd(segments, inside))

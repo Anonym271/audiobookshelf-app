@@ -56,6 +56,7 @@ class PlayerListener(var playerNotificationService:PlayerNotificationService) : 
     }
 
     lazyIsPlaying = isPlaying
+    playerNotificationService.segmentSkipManager.onPlayingChanged(isPlaying) // segment-skip
 
     // Update widget
     DeviceManager.widgetUpdater?.onPlayerChanged(playerNotificationService)
