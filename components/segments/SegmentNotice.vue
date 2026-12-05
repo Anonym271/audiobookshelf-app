@@ -27,6 +27,7 @@ export default {
   watch: {
     sessionId() {
       this.reset()
+      this.loadInsideState()
     }
   },
   methods: {
@@ -34,6 +35,14 @@ export default {
       clearTimeout(this.skippedTimeout)
       this.insideSegmentId = null
       this.mode = null
+    },
+    async loadInsideState() {
+      try {
+        const data = await AbsSegments.getSegments()
+        this.onInsideSegment({ segmentId: data?.insideSegmentId })
+      } catch (error) {
+        console.error('[SegmentNotice] Failed to load state', error)
+      }
     },
     updateMode() {
       this.mode = this.insideSegmentId ? 'inside' : null
@@ -63,6 +72,7 @@ export default {
     }
   },
   async mounted() {
+    this.loadInsideState()
     this.onSegmentSkippedListener = await AbsSegments.addListener('onSegmentSkipped', this.onSegmentSkipped)
     this.onInsideSegmentListener = await AbsSegments.addListener('onInsideSegment', this.onInsideSegment)
   },

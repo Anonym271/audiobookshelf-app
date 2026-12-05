@@ -3,7 +3,7 @@ import { registerPlugin, WebPlugin } from '@capacitor/core'
 // Segment skipping is Android only; the web implementation is a no-op stub.
 class AbsSegmentsWeb extends WebPlugin {
   async getSegments() {
-    return { segments: [], available: false }
+    return { segments: [], available: false, insideSegmentId: null }
   }
   async getCurrentTimeMs() {
     return { value: 0 }

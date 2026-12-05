@@ -388,6 +388,7 @@
   "ToastRSSFeedCloseFailed": "Failed to close RSS feed",
   "ToastRSSFeedCloseSuccess": "RSS feed closed",
   "ToastSegmentInvalid": "Segment end must be after its start",
+  "ToastSegmentPositionFailed": "Could not read the playback position",
   "ToastSegmentSkipped": "Segment skipped",
   "ToastStreamingNotAllowedOnCellular": "Streaming is not allowed on cellular data",
   "UnitMinutesShort": "{0}m",

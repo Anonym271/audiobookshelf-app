@@ -388,6 +388,7 @@
   "ToastRSSFeedCloseFailed": "RSS-Feed konnte nicht geschlossen werden",
   "ToastRSSFeedCloseSuccess": "RSS-Feed geschlossen",
   "ToastSegmentInvalid": "Das Segmentende muss nach dem Start liegen",
+  "ToastSegmentPositionFailed": "Die Wiedergabeposition konnte nicht gelesen werden",
   "ToastSegmentSkipped": "Segment übersprungen",
   "ToastStreamingNotAllowedOnCellular": "Das Streamen über mobile Daten ist nicht erlaubt",
   "UnitMinutesShort": "{0} min",

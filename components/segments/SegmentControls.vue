@@ -44,7 +44,14 @@ export default {
       this.pendingStartMs = null
     },
     async toggleMarking() {
-      const { value } = await AbsSegments.getCurrentTimeMs()
+      let value
+      try {
+        ;({ value } = await AbsSegments.getCurrentTimeMs())
+      } catch (error) {
+        console.error('[SegmentControls] Failed to read position', error)
+        this.$toast.error(this.$strings.ToastSegmentPositionFailed)
+        return
+      }
       if (this.pendingStartMs === null) {
         this.pendingStartMs = Math.max(0, value - 1000)
         return
