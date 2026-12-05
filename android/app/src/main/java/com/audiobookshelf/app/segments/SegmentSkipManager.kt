@@ -49,8 +49,12 @@ class SegmentSkipManager(private val service: PlayerNotificationService) {
   fun isAccurate(): Boolean = accurate
 
   fun onSessionPrepared() {
+    if (service.currentPlayer !== service.mPlayer) {
+      // Drop the previous session's state so stale segments are not reported
+      clear()
+      return
+    }
     accurate = false
-    if (service.currentPlayer !== service.mPlayer) return
     cancelMessages()
     resetPreview(notify = true)
     suppressed.clear()
@@ -65,7 +69,7 @@ class SegmentSkipManager(private val service: PlayerNotificationService) {
                 session.audioTracks.map { it.mimeType to it.contentUrl },
                 indexSeekingFor(session))
     key =
-        if (accurate && session != null && session.isPodcastEpisode) {
+        if (session != null && session.isPodcastEpisode) {
           SegmentLogic.segmentKey(
               session.libraryItemId,
               session.episodeId,
@@ -73,8 +77,9 @@ class SegmentSkipManager(private val service: PlayerNotificationService) {
               session.localEpisodeId)
         } else null
     segments = key?.let { SegmentStore.get(it) } ?: emptyList()
+    // Inactive (inaccurate) sessions keep the key and segments for display but never act
     schedule()
-    emitInside()
+    if (accurate) emitInside()
   }
 
   fun onSeek() {
@@ -101,7 +106,7 @@ class SegmentSkipManager(private val service: PlayerNotificationService) {
       if (isActive) SegmentLogic.segmentAt(segments, service.getCurrentTime())?.id else null
 
   /** True when the current session is a podcast episode played locally (not cast). */
-  fun isAvailable(): Boolean = isActive && key != null
+  fun isAvailable(): Boolean = service.currentPlayer === service.mPlayer && key != null
 
   fun add(startMs: Long, endMs: Long): SkipSegment? {
     if (!isActive) return null
