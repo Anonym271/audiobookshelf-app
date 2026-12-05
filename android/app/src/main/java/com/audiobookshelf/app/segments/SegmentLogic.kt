@@ -29,6 +29,10 @@ object SegmentLogic {
   fun segmentAt(segments: List<SkipSegment>, posMs: Long): SkipSegment? =
       segments.filter { it.startMs <= posMs && posMs < it.endMs }.minByOrNull { it.startMs }
 
+  /** Ids of all segments containing [posMs] (start inclusive, end exclusive). */
+  fun idsAt(segments: List<SkipSegment>, posMs: Long): List<String> =
+      segments.filter { it.startMs <= posMs && posMs < it.endMs }.map { it.id }
+
   fun chainEnd(segments: List<SkipSegment>, from: SkipSegment): Long {
     var end = from.endMs
     var extended = true

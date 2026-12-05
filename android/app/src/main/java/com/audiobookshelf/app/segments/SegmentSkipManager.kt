@@ -166,6 +166,23 @@ class SegmentSkipManager(private val service: PlayerNotificationService) {
     pendingInternalSeeks = 0
   }
 
+  /**
+   * Reloads the segments from the store after a store-wide change (import, replace, delete-all).
+   * Main thread only. Never seeks: segments around the current position are suppressed so the
+   * playhead is not moved by segments that suddenly contain it.
+   */
+  fun reloadFromStore() { // segment-skip
+    val k = key ?: return
+    if (previewRestoreMs != null) endPreview(restore = true)
+    segments = SegmentStore.get(k)
+    lastSkipped = null
+    suppressed.clear()
+    suppressed.addAll(SegmentLogic.idsAt(segments, service.getCurrentTime()))
+    schedule()
+    SegmentEvents.listener?.onSegmentsChanged(segments)
+    emitInside()
+  }
+
   private fun changed(k: String, newSegments: List<SkipSegment>): Boolean {
     // Editing invalidates the preview's markers and stop position
     if (previewRestoreMs != null) endPreview(restore = true)

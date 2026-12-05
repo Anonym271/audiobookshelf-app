@@ -25,6 +25,13 @@ class SegmentLogicTest {
     assertNull(SegmentLogic.segmentAt(s, 9_999))
   }
 
+  @Test fun idsAt_returnsAllContaining() {
+    val s = listOf(seg("a", 10_000, 20_000), seg("b", 15_000, 30_000), seg("c", 40_000, 50_000))
+    assertEquals(listOf("a", "b"), SegmentLogic.idsAt(s, 16_000))
+    assertEquals(listOf("b"), SegmentLogic.idsAt(s, 20_000))
+    assertTrue(SegmentLogic.idsAt(s, 35_000).isEmpty())
+  }
+
   @Test fun chainEnd_followsTouchingAndOverlapping() {
     val s = listOf(seg("a", 10_000, 20_000), seg("b", 20_000, 30_000), seg("c", 25_000, 40_000), seg("d", 41_000, 50_000))
     assertEquals(40_000L, SegmentLogic.chainEnd(s, s[0]))
