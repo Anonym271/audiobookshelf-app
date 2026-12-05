@@ -92,10 +92,15 @@ class AbsSegments : Plugin() {
     }
   }
 
+  // PluginCall.getLong() only accepts values stored as Long; millisecond values
+  // that fit into an Int arrive as Integer (or Double), so read any Number.
+  private fun msArg(call: PluginCall, name: String): Long? =
+      (call.data.opt(name) as? Number)?.toLong()
+
   @PluginMethod
   fun addSegment(call: PluginCall) {
-    val startMs = call.getLong("startMs")
-    val endMs = call.getLong("endMs")
+    val startMs = msArg(call, "startMs")
+    val endMs = msArg(call, "endMs")
     withManager(call) { manager ->
       val segment = if (startMs != null && endMs != null) manager.add(startMs, endMs) else null
       resolveSegment(call, segment)
@@ -105,8 +110,8 @@ class AbsSegments : Plugin() {
   @PluginMethod
   fun updateSegment(call: PluginCall) {
     val id = call.getString("id")
-    val startMs = call.getLong("startMs")
-    val endMs = call.getLong("endMs")
+    val startMs = msArg(call, "startMs")
+    val endMs = msArg(call, "endMs")
     withManager(call) { manager ->
       val segment =
           if (id != null && startMs != null && endMs != null) manager.update(id, startMs, endMs)
