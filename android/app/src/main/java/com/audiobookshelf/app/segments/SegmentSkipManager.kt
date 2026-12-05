@@ -20,6 +20,7 @@ class SegmentSkipManager(private val service: PlayerNotificationService) {
 
   // Seeks issued by this manager whose SEEK discontinuity has not been reported to onSeek yet
   private var pendingInternalSeeks = 0
+  private var expectedLandingMs: Long? = null
 
   private val isActive: Boolean
     get() = service.currentPlayer === service.mPlayer
@@ -49,6 +50,10 @@ class SegmentSkipManager(private val service: PlayerNotificationService) {
     schedule()
     if (pendingInternalSeeks > 0) {
       pendingInternalSeeks--
+      expectedLandingMs?.let {
+        Log.d(tag, "landing target=$it actual=${service.getCurrentTime()}")
+        expectedLandingMs = null
+      }
       return
     }
     // Manual seek: forget undo suppression
@@ -63,8 +68,7 @@ class SegmentSkipManager(private val service: PlayerNotificationService) {
     val k = key ?: return null
     val (start, end) = SegmentLogic.normalize(startMs, endMs, service.getDuration()) ?: return null
     val segment = SkipSegment(UUID.randomUUID().toString(), start, end, System.currentTimeMillis())
-    changed(k, segments + segment)
-    return segment
+    return if (changed(k, segments + segment)) segment else null
   }
 
   fun update(id: String, startMs: Long, endMs: Long): SkipSegment? {
@@ -73,8 +77,7 @@ class SegmentSkipManager(private val service: PlayerNotificationService) {
     val existing = segments.find { it.id == id } ?: return null
     val (start, end) = SegmentLogic.normalize(startMs, endMs, service.getDuration()) ?: return null
     val updated = existing.copy(startMs = start, endMs = end)
-    changed(k, segments.map { if (it.id == id) updated else it })
-    return updated
+    return if (changed(k, segments.map { if (it.id == id) updated else it })) updated else null
   }
 
   fun delete(id: String) {
@@ -109,13 +112,20 @@ class SegmentSkipManager(private val service: PlayerNotificationService) {
     pendingInternalSeeks = 0
   }
 
-  private fun changed(k: String, newSegments: List<SkipSegment>) {
-    segments = newSegments.sortedBy { it.startMs }
-    SegmentStore.put(k, segments)
+  private fun changed(k: String, newSegments: List<SkipSegment>): Boolean {
+    val sorted = newSegments.sortedBy { it.startMs }
+    try {
+      SegmentStore.put(k, sorted)
+    } catch (e: Exception) {
+      Log.e(tag, "Failed to persist segments for $k; keeping previous state", e)
+      return false
+    }
+    segments = sorted
     suppressed.clear()
     schedule()
     SegmentEvents.listener?.onSegmentsChanged(segments)
     emitInside()
+    return true
   }
 
   private fun emitInside() {
@@ -151,6 +161,8 @@ class SegmentSkipManager(private val service: PlayerNotificationService) {
   }
 
   private fun trackOffsets(): List<Long> =
+      if (service.mPlayer.mediaItemCount <= 1) emptyList()
+      else
       service.currentPlaybackSession?.let { session ->
         List(session.audioTracks.size) { session.getTrackStartOffsetMs(it) }
       } ?: emptyList()
@@ -161,6 +173,7 @@ class SegmentSkipManager(private val service: PlayerNotificationService) {
     if (marker.isStart) {
       if (marker.segmentId in suppressed) return
       val segment = segments.find { it.id == marker.segmentId } ?: return
+      if (SegmentLogic.segmentAt(segments, service.getCurrentTime())?.id != segment.id) return
       performSkip(segment)
     } else {
       suppressed.remove(marker.segmentId)
@@ -183,8 +196,11 @@ class SegmentSkipManager(private val service: PlayerNotificationService) {
     } else {
       internalSeek(to)
     }
-    Log.d(tag, "skipped segment=${segment.id} from=$from to=$to landed=${service.getCurrentTime()}")
+    expectedLandingMs = to
+    Log.d(tag, "skipped segment=${segment.id} from=$from to=$to")
     SegmentEvents.listener?.onSegmentSkipped(segment.id, from, to)
+    // The end message may not be delivered when landing exactly on the end
+    SegmentEvents.listener?.onInsideSegment(SegmentLogic.segmentAt(segments, to)?.id)
   }
 
   private fun internalSeek(ms: Long) {
