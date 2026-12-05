@@ -112,6 +112,7 @@ class PlayerNotificationService : MediaBrowserServiceCompat() {
   var castPlayer: CastPlayer? = null
 
   lateinit var sleepTimerManager: SleepTimerManager
+  val segmentSkipManager = com.audiobookshelf.app.segments.SegmentSkipManager(this) // segment-skip
   lateinit var mediaProgressSyncer: MediaProgressSyncer
 
   private var notificationId = 10
@@ -563,6 +564,7 @@ class PlayerNotificationService : MediaBrowserServiceCompat() {
       currentPlayer.setPlaybackSpeed(playbackRateToUse)
 
       currentPlayer.prepare()
+      segmentSkipManager.onSessionPrepared() // segment-skip
     } else if (castPlayer != null) {
       val currentTrackIndex = playbackSession.getCurrentTrackIndex()
       val currentTrackTime = playbackSession.getCurrentTrackTimeMs()
@@ -1060,6 +1062,7 @@ class PlayerNotificationService : MediaBrowserServiceCompat() {
       Log.e(tag, "Exception clearing exoplayer $e")
     }
 
+    segmentSkipManager.clear() // segment-skip
     currentPlaybackSession = null
     mediaProgressSyncer.reset()
     clientEventEmitter?.onPlaybackClosed()
