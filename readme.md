@@ -82,6 +82,23 @@ brew install android-studio node cocoapods
 </p>
 </details>
 
+### Linux: Nix Environment Setup for Android
+
+Requires [Nix](https://nixos.org/download) with flakes enabled. No other packages (Node, JDK, Android SDK) need to be installed.
+
+```bash
+nix develop            # or `direnv allow` (the repo ships an .envrc)
+npm ci
+npm run sync           # nuxt generate + cap sync
+cd android && ./gradlew installDebug
+```
+
+- The shell provides Node 22 (with `--openssl-legacy-provider` for Nuxt 2), JDK 21 as `JAVA_HOME` (Capacitor 7 needs it; JDK 17 is made discoverable for the app's `jvmToolchain(17)`), and a read-only Android SDK (platform 36, build-tools 35.0.0). `android/local.properties` is kept in sync automatically.
+- The first Gradle run needs network access (Gradle wrapper, Maven artifacts).
+- **USB debugging:** enable Developer options + USB debugging on the phone, then run `adb devices` inside the shell and accept the prompt on the phone. `unauthorized` = accept the prompt; `no permissions` = udev rules / `plugdev` group on the host.
+- Inside the shell `adb` comes from the Nix SDK. If it differs from a system-wide `adb`, the adb server restarts once when you switch between them.
+- Optional: set `withEmulator = true` at the top of `flake.nix` for the emulator + system image (unfree, needs KVM). `nix run .#studio` starts Android Studio (not needed for CLI use).
+
 ### Start working on the Android app
 
 Clone or fork the project from terminal or powershell and `cd` into the project directory.
