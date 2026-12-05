@@ -340,6 +340,15 @@ No new files unless a fix is needed. Install the debug APK on a device with a po
   9. The segment and transition previews play as specified and return to the old position. The transition preview sounds the same as real playback.
   10. Segments on the streamed and the downloaded copy of the same episode are shared.
   11. Audiobooks show no segment UI. A cast session (if available) does not crash.
+  12. (Added after the final review.) Transition preview: no Undo banner remains after the restore. Segment preview of a segment followed by a touching one: no spurious skip.
+  13. Nudge start/end while a segment or transition preview is playing: the preview ends and restores cleanly.
+  14. Undo, then the "Skip" button appears. A preview that restores to a position inside a segment shows "Skip".
+  15. Resume inside a segment from the notification or Android Auto, then open the app: "Skip" is shown. The same after rotating the device or the Activity being recreated.
+  16. Undo of a chain of two touching segments plays both.
+  17. Outro skip: the episode is marked finished, progress syncs, and the next queued episode starts.
+  18. A download made before this feature shares segments with the stream. An HLS (transcoded) stream also skips.
+  19. Pausing via headset or a phone call during a preview ends it, and "Skip" is shown if inside a segment.
+  20. The banner position works with the mini player, the fullscreen player, and the open modal.
 - [ ] **Step 2: Measure.** From the logs, record:
   - the delivery latency (actual minus scheduled ms) at 1.0× and 1.5×;
   - the landing deviation after the seek, on at least one VBR MP3 episode.
