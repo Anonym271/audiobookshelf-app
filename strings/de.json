@@ -151,6 +151,8 @@
   "LabelEnable": "Aktivieren",
   "LabelEnableMp3IndexSeeking": "MP3-Indexsuche aktivieren",
   "LabelEnableMp3IndexSeekingHelp": "Diese Einstellung sollte nur aktiviert werden, wenn du MP3-Dateien hast, bei denen das Navigieren (Seeking) nicht korrekt funktioniert. Ungenaues Navigieren ist höchstwahrscheinlich auf MP3-Dateien mit variabler Bitrate (VBR) zurückzuführen. Diese Einstellung erzwingt das Index-Navigieren (Index Seeking), bei dem eine Zeit-zu-Byte-Zuordnung erstellt wird, während die Datei gelesen wird. In einigen Fällen kann es bei großen MP3-Dateien zu einer Verzögerung kommen, wenn gegen Ende der Datei navigiert wird.",
+  "LabelEnableMp3IndexSeekingOffline": "MP3-Index-Seeking bei Offline-Wiedergabe aktivieren",
+  "LabelEnableMp3IndexSeekingOfflineHelp": "Nutzt Index-Seeking nur für heruntergeladene Episoden: Springen in lokalen MP3-Dateien ist exakt, Streaming bleibt schnell. Für Segmente in MP3-Episoden erforderlich. Wirkt ab dem nächsten Start der Wiedergabe.",
   "LabelEnd": "Ende",
   "LabelEndOfChapter": "Ende des Kapitels",
   "LabelEndTime": "Endzeit",
@@ -390,6 +392,7 @@
   "ToastSegmentInvalid": "Das Segmentende muss nach dem Start liegen",
   "ToastSegmentPositionFailed": "Die Wiedergabeposition konnte nicht gelesen werden",
   "ToastSegmentSkipped": "Segment übersprungen",
+  "ToastSegmentsNeedAccurateSeeking": "Segmente benötigen genaues Springen. Aktiviere MP3-Index-Seeking (bei Offline-Wiedergabe) in den Einstellungen und starte die Wiedergabe neu.",
   "ToastStreamingNotAllowedOnCellular": "Das Streamen über mobile Daten ist nicht erlaubt",
   "UnitMinutesShort": "{0} min",
   "UnitSecondsShort": "{0} s"

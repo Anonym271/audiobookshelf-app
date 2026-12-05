@@ -151,6 +151,8 @@
   "LabelEnable": "Enable",
   "LabelEnableMp3IndexSeeking": "Enable mp3 index seeking",
   "LabelEnableMp3IndexSeekingHelp": "This setting should only be enabled if you have mp3 files that are not seeking correctly. Inaccurate seeking is most likely due to Variable bitrate (VBR) MP3 files. This setting will force index seeking, in which a time-to-byte mapping is built as the file is read. In some cases with large MP3 files there will be a delay when seeking towards the end of the file.",
+  "LabelEnableMp3IndexSeekingOffline": "Enable mp3 index seeking for offline playback",
+  "LabelEnableMp3IndexSeekingOfflineHelp": "Uses index seeking only for downloaded episodes, so seeking in local MP3 files is exact while streaming stays fast. Required for skip segments in MP3 episodes. Takes effect the next time playback is started.",
   "LabelEnd": "End",
   "LabelEndOfChapter": "End of Chapter",
   "LabelEndTime": "End time",
@@ -390,6 +392,7 @@
   "ToastSegmentInvalid": "Segment end must be after its start",
   "ToastSegmentPositionFailed": "Could not read the playback position",
   "ToastSegmentSkipped": "Segment skipped",
+  "ToastSegmentsNeedAccurateSeeking": "Skip segments need accurate seeking. Enable mp3 index seeking (for offline playback) in settings, then restart playback.",
   "ToastStreamingNotAllowedOnCellular": "Streaming is not allowed on cellular data",
   "UnitMinutesShort": "{0}m",
   "UnitSecondsShort": "{0}s"

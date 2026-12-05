@@ -61,6 +61,14 @@
       <p class="pl-4">{{ $strings.LabelEnableMp3IndexSeeking }}</p>
       <span class="material-symbols text-xl ml-2" @click.stop="showConfirmMp3IndexSeeking">info</span>
     </div>
+    <!-- segment-skip -->
+    <div v-if="!isiOS" class="flex items-center py-3" :class="{ 'opacity-50': settings.enableMp3IndexSeeking }">
+      <div class="w-10 flex justify-center" @click="toggleEnableMp3IndexSeekingOffline">
+        <ui-toggle-switch :value="settings.enableMp3IndexSeeking || settings.enableMp3IndexSeekingOffline" :disabled="settings.enableMp3IndexSeeking" @input="toggleEnableMp3IndexSeekingOffline" />
+      </div>
+      <p class="pl-4">{{ $strings.LabelEnableMp3IndexSeekingOffline }}</p>
+      <span class="material-symbols text-xl ml-2" @click.stop="showInfo('enableMp3IndexSeekingOffline')">info</span>
+    </div>
     <div class="flex items-center py-3">
       <div class="w-10 flex justify-center" @click="toggleAllowSeekingOnMediaControls">
         <ui-toggle-switch v-model="settings.allowSeekingOnMediaControls" @input="saveSettings" />
@@ -206,6 +214,7 @@ export default {
         jumpForwardTime: 10,
         jumpBackwardsTime: 10,
         enableMp3IndexSeeking: false,
+        enableMp3IndexSeekingOffline: false, // segment-skip
         disableShakeToResetSleepTimer: false,
         shakeSensitivity: 'MEDIUM',
         lockOrientation: 0,
@@ -255,6 +264,11 @@ export default {
         enableMp3IndexSeeking: {
           name: this.$strings.LabelEnableMp3IndexSeeking,
           message: this.$strings.LabelEnableMp3IndexSeekingHelp
+        },
+        // segment-skip
+        enableMp3IndexSeekingOffline: {
+          name: this.$strings.LabelEnableMp3IndexSeekingOffline,
+          message: this.$strings.LabelEnableMp3IndexSeekingOfflineHelp
         },
         androidAutoBrowseLimitForGrouping: {
           name: this.$strings.LabelAndroidAutoBrowseLimitForGrouping,
@@ -575,6 +589,12 @@ export default {
       this.settings.enableMp3IndexSeeking = !this.settings.enableMp3IndexSeeking
       this.saveSettings()
     },
+    // segment-skip
+    toggleEnableMp3IndexSeekingOffline() {
+      if (this.settings.enableMp3IndexSeeking) return
+      this.settings.enableMp3IndexSeekingOffline = !this.settings.enableMp3IndexSeekingOffline
+      this.saveSettings()
+    },
     toggleAutoSleepTimer() {
       this.settings.autoSleepTimer = !this.settings.autoSleepTimer
       this.saveSettings()
@@ -646,6 +666,7 @@ export default {
       this.settings.jumpForwardTime = deviceSettings.jumpForwardTime || 10
       this.settings.jumpBackwardsTime = deviceSettings.jumpBackwardsTime || 10
       this.settings.enableMp3IndexSeeking = !!deviceSettings.enableMp3IndexSeeking
+      this.settings.enableMp3IndexSeekingOffline = !!deviceSettings.enableMp3IndexSeekingOffline // segment-skip
 
       this.settings.lockOrientation = deviceSettings.lockOrientation || 'NONE'
       this.lockCurrentOrientation = this.settings.lockOrientation !== 'NONE'
