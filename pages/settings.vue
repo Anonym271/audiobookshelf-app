@@ -199,6 +199,14 @@
     </div>
 
     <modals-dialog v-model="showMoreMenuDialog" :items="moreMenuItems" :selected="moreMenuSelected" @action="clickMenuAction" />
+    <!-- segment-skip -->
+    <modals-dialog :value="showImportDialog" :title="$strings.HeaderImportSegments" :items="importDialogItems" @input="onImportDialogInput" @action="resolveImportChoice">
+      <template #info="{ item }">
+        <li :key="item.value" class="text-fg select-none px-3 py-4">
+          <p class="text-sm text-fg text-opacity-80">{{ item.text }}</p>
+        </li>
+      </template>
+    </modals-dialog>
     <modals-sleep-timer-length-modal v-model="showSleepTimerLengthModal" @change="sleepTimerLengthModalSelection" />
     <modals-auto-sleep-timer-rewind-length-modal v-model="showAutoSleepTimerRewindLengthModal" @change="showAutoSleepTimerRewindLengthModalSelection" />
   </div>
@@ -217,6 +225,9 @@ export default {
       deviceData: null,
       showMoreMenuDialog: false,
       segmentBusy: false, // segment-skip
+      showImportDialog: false, // segment-skip
+      importDialogItems: [], // segment-skip
+      importChoiceResolver: null, // segment-skip
       showSleepTimerLengthModal: false,
       showAutoSleepTimerRewindLengthModal: false,
       moreMenuSetting: '',
@@ -617,6 +628,32 @@ export default {
       return !!result.value
     },
     // segment-skip
+    askImportChoice(summary) {
+      this.importDialogItems = [
+        { text: summary, value: 'info' },
+        { text: this.$strings.ButtonMerge, value: 'merge', icon: 'merge' },
+        { text: this.$strings.ButtonReplace, value: 'replace', icon: 'swap_horiz' },
+        { text: this.$strings.ButtonCancel, value: 'cancel', icon: 'close' }
+      ]
+      this.showImportDialog = true
+      return new Promise((resolve) => {
+        this.importChoiceResolver = resolve
+      })
+    },
+    // segment-skip
+    resolveImportChoice(choice) {
+      if (choice === 'info') return
+      this.showImportDialog = false
+      const resolve = this.importChoiceResolver
+      this.importChoiceResolver = null
+      if (resolve) resolve(choice)
+    },
+    // segment-skip
+    onImportDialogInput(val) {
+      // Dismissing the modal (back or outside tap) counts as cancel
+      if (!val) this.resolveImportChoice('cancel')
+    },
+    // segment-skip
     async exportSegments() {
       if (this.segmentBusy) return
       this.segmentBusy = true
@@ -658,24 +695,10 @@ export default {
         if (picked.cancelled) return
 
         const summary = this.$getString('MessageImportSegmentsSummary', [picked.segments, picked.episodes, picked.invalid])
-        // Step 1: Merge (default) or go on to other options
-        const mergeChoice = await Dialog.confirm({
-          title: this.$strings.HeaderImportSegments,
-          message: `${summary}\n\n${this.$strings.MessageImportSegmentsMergeInfo}`,
-          okButtonTitle: this.$strings.ButtonMerge,
-          cancelButtonTitle: this.$strings.ButtonOtherOptions
-        })
+        const choice = await this.askImportChoice(summary)
+        if (choice === 'cancel') return
         let mode = 'merge'
-        if (!mergeChoice.value) {
-          // Step 2: Replace or cancel (cancel leaves everything untouched)
-          const replaceChoice = await Dialog.confirm({
-            title: this.$strings.HeaderImportSegments,
-            message: `${summary}\n\n${this.$strings.MessageImportSegmentsOtherInfo}`,
-            okButtonTitle: this.$strings.ButtonReplace,
-            cancelButtonTitle: this.$strings.ButtonCancel
-          })
-          if (!replaceChoice.value) return
-          // Step 3: strong confirmation
+        if (choice === 'replace') {
           if (!(await this.confirmDestructiveSegmentAction(this.$strings.HeaderReplaceAllSegments, this.$strings.MessageReplaceAllSegmentsLead))) return
           mode = 'replace'
         }
