@@ -149,3 +149,40 @@ New UI strings go in as new keys in `strings/en-us.json` (English is the base). 
 - Whether and how MP3 seek accuracy is improved (after measurement, see above).
 - Exact placement and design of button, hint, and modal in the existing player layout.
 - Test strategy: unit tests for pure logic (key building, segment chains, finding the segment at position x) where the project allows it; the rest as manual testing on the device.
+
+## Amendment 1 (2026-12-05): Accurate seeking is required
+
+### What on-device testing showed
+- Start markers fire within 2–9 ms of the scheduled position, and skip targets are exact in player time.
+- The episodes are VBR MP3. Without MP3 index seeking, ExoPlayer maps time to byte offsets by estimate (`setConstantBitrateSeekingEnabled(true)` or a coarse Xing TOC). After any seek, the player's time base is off by that seek's error until the next seek. This has three consequences:
+  - Segment boundaries recorded live are already shifted by an amount that depends on the last seek.
+  - Skips land early or late, or the ad still plays.
+  - The same preview plays different audio on different attempts.
+- With the existing global setting `enableMp3IndexSeeking` turned on, skipping and previews were accurate. The cost is that seeks while **streaming** must read the file up to the target, which is effectively unusable for streaming.
+- This cannot be worked around in the skip logic, because an accurate time base is needed both when marking and when skipping. Formats with a container index (M4A/AAC/MP4, HLS) seek exactly without index seeking.
+- Alternatives considered:
+  - Server-side HLS transcoding: an accurate timeline, but a deeper intervention into playback start. Possible later.
+  - A persisted per-episode seek table: a custom extractor and much more fork code. Rejected for now.
+  - Audiobookshelf cannot convert the podcast download format; episodes are stored as the feed provides them.
+- Chosen: **approach A**, accurate seeking for offline playback plus gating of the feature.
+
+### Decisions (made by the user)
+- The whole segment feature (marking, list/editing, previews, automatic skipping, the inside/"Skip" notice) is only **active** when the current playback seeks accurately. Otherwise it is inactive: no automatic skips and no notices.
+- When it is inactive, the scissors and list buttons are **greyed out** (still shown for podcast episodes). Tapping either shows a short toast explaining that segments need accurate seeking (MP3 index seeking) and that it can be enabled for downloaded episodes in the settings.
+- A new device setting, **"Enable mp3 index seeking for offline playback"**, sits directly below the existing "Enable mp3 index seeking" toggle in `pages/settings.vue`. It turns index seeking on only for local (downloaded) playback. Default: **off**.
+- When the global index-seeking setting is on, the new toggle shows as on and is disabled (not changeable). Its own stored value is kept and becomes effective again when the global setting is turned off.
+- Formats other than MP3 do not need index seeking: the feature is always active for them.
+- Not wanted for now: an "inaccurate mode" that offers a manual Skip button without accurate seeking. The user said it is optional and only worth doing if cheap; the decision is to leave the feature fully inactive. It is a possible follow-up.
+
+### Accurate-seeking rule (decided per prepared playback)
+A playback session counts as **accurate** if any of these holds:
+1. `playbackSession.isHLS`. HLS segments carry exact timestamps.
+2. No audio track of the session is MP3 (`mimeType` is not `audio/mpeg` / `audio/mp3`, and the file extension is not `.mp3`).
+3. Index seeking is enabled for this playback: `enableMp3IndexSeeking`, or, for local playback (`playbackSession.isLocal`), the new `enableMp3IndexSeekingOffline`.
+
+The rule is evaluated in `preparePlayer`, because the extractor flags are fixed at prepare time. A settings change takes effect when the next playback is prepared: starting another episode, re-opening the same episode after closing playback, or after an app restart. The toast text mentions this. The rule lives in pure, unit-tested code (`SegmentLogic`), and the extractor-flag decision in `PlayerNotificationService` uses the same "index seeking enabled for this playback" helper, so the two cannot diverge.
+
+### Fixes already made during on-device testing (on the branch)
+- `a1b16c41`: Capacitor's `PluginCall.getLong()` returns null for values stored as `Integer`, so every add/update was rejected as "invalid". Millisecond args are now read as any `Number`.
+- `06497a2a`: an outro skip now seeks to the player's own duration of the last media item (the server-reported duration can be shorter than ExoPlayer's end, which kept the outro playing with a growing "remaining" time).
+- Not a bug: dragging the progress bar only works from the (invisible) cursor at the current position. That is upstream behaviour; upstream commit `e0747e3f` also clips the cursor's touch target to the 6 px track.

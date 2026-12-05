@@ -10,6 +10,12 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-05-local-segment-skip-design.md`
 
+## Status (2026-12-05)
+
+- Tasks 1–8 are done on branch `feature/local-segment-skip`, task-reviewed and final-reviewed (Opus), and the review fixes are in. The SDD workspace was deleted; a new run needs a fresh ledger.
+- Task 9 (on device) is partly done. Creating and editing segments and both previews work. Two bugs were found and fixed: `a1b16c41` (Capacitor `getLong`) and `06497a2a` (outro end). Skipping was unreliable on VBR MP3 without index seeking; see spec **Amendment 1**.
+- **Next:** Tasks 10–13 below (accurate-seeking gating and the offline index-seeking setting), then the rest of Task 9 on device, then finishing the branch. Nothing is pushed or merged.
+
 ## Global Constraints
 
 - Android only; no iOS or web implementation (web plugin is a no-op stub).
@@ -354,3 +360,76 @@ No new files unless a fix is needed. Install the debug APK on a device with a po
   - the landing deviation after the seek, on at least one VBR MP3 episode.
   If the start latency is audible, add a lead constant in `SegmentLogic` (with a test) that is used by scheduling for both preview and playback. If the landing deviation is audible, enable more exact seeking with a minimal change and note the load-time impact.
 - [ ] **Step 3: Record the results** in a short "Measurements" section appended to the spec, and commit it: `git commit -m "docs(segments): record skip timing measurements"`.
+
+---
+
+## Amendment 1 tasks: accurate-seeking gating (spec "Amendment 1")
+
+Global constraints above still apply. Extra constraints:
+- The segment feature is active only for **accurate** playback (spec rule 1–3), decided in `preparePlayer`.
+- New device setting `enableMp3IndexSeekingOffline`, default `false`. If the global `enableMp3IndexSeeking` is on, the UI shows the new toggle as on and disabled, and its own stored value is kept.
+- If the feature is inactive, nothing is scheduled or skipped and no notice events are emitted. Scissors and list buttons are greyed out, and tapping them shows the toast `ToastSegmentsNeedAccurateSeeking`.
+
+### Task 10: Accurate-seeking rule, setting field, player wiring
+
+**Files:**
+- Modify: `android/app/src/main/java/com/audiobookshelf/app/segments/SegmentLogic.kt` and its test `SegmentLogicTest.kt`
+- Modify: `android/app/src/main/java/com/audiobookshelf/app/data/DeviceClasses.kt`. `DeviceSettings` (~:157) gets `var enableMp3IndexSeekingOffline: Boolean = false`, plus the default in `default()` (~:186). Check that Jackson/Paper still load previously stored settings that lack the field (Kotlin default value or `@JsonIgnoreProperties`/default handling as the class already does for other fields).
+- Modify: `android/app/src/main/java/com/audiobookshelf/app/player/PlayerNotificationService.kt`. Both extractor branches (~:506 local, ~:522 stream) use `SegmentLogic.indexSeekingEnabled(...)` instead of reading only the global flag, marked `// segment-skip`.
+- Modify: `android/app/src/main/java/com/audiobookshelf/app/segments/SegmentSkipManager.kt`. Add `accurate` state, computed in `onSessionPrepared` from the session and the settings. The manager is active only if `currentPlayer === mPlayer && accurate`. Add `fun isAccurate(): Boolean`.
+- Modify: `android/app/src/main/java/com/audiobookshelf/app/plugins/AbsSegments.kt` and `plugins/capacitor/AbsSegments.js` (web stub: `accurate: false`). `getSegments` additionally resolves `accurate: boolean`. `available` keeps its meaning (podcast episode, key, ExoPlayer).
+
+**Interfaces (SegmentLogic, pure):**
+- `fun isMp3Track(mimeType: String?, pathOrUrl: String?): Boolean`. True for `audio/mpeg`, `audio/mp3`, `audio/mpeg3` or `audio/x-mpeg` (case-insensitive), or a path/URL ending in `.mp3` (ignoring any query string).
+- `fun indexSeekingEnabled(globalEnabled: Boolean, offlineEnabled: Boolean, isLocal: Boolean): Boolean` = `globalEnabled || (isLocal && offlineEnabled)`.
+- `fun isAccurateSeeking(isHls: Boolean, tracks: List<Pair<String?, String?>>, indexSeeking: Boolean): Boolean` = `isHls || tracks.none { isMp3Track(it.first, it.second) } || indexSeeking`. Each pair is (mimeType, path/URL) of one audio track; use whatever path or URL field `AudioTrack` has (contentUrl / localFileId path).
+
+- [ ] **Step 1: Write failing tests.**
+  - `isMp3Track`: `audio/mpeg` → true; `AUDIO/MPEG` → true; `audio/mp4` → false; `null` mime with `x/ep.mp3?token=1` → true; `audio/aac` with `.m4a` → false.
+  - `indexSeekingEnabled`: (true, false, false) → true; (false, true, true) → true; (false, true, false) → false; (false, false, true) → false.
+  - `isAccurateSeeking`: HLS with MP3 and no index seeking → true; one m4a track → true; MP3 without index seeking → false; MP3 with index seeking → true; mixed MP3 + m4a without index seeking → false.
+- [ ] **Step 2: Run them and confirm they fail.** `nix develop -c bash -c 'cd android && ./gradlew testDebugUnitTest --tests "*SegmentLogicTest*"'`
+- [ ] **Step 3: Implement the logic, the setting field, the extractor wiring, the manager gating and the plugin field.**
+- [ ] **Step 4: Run tests and build.** `nix develop -c bash -c 'cd android && ./gradlew testDebugUnitTest assembleDebug'`. Expected: all pass, BUILD SUCCESSFUL.
+- [ ] **Step 5: Commit:** `feat(segments): require accurate seeking, add offline index seeking`
+
+### Task 11: Settings toggle and strings
+
+**Files:**
+- Modify: `pages/settings.vue`.
+  - Below the existing MP3 index-seeking row (~:56-62), add a row with `ui-toggle-switch` bound to `settings.enableMp3IndexSeekingOffline`.
+  - Its displayed value is `settings.enableMp3IndexSeeking || settings.enableMp3IndexSeekingOffline`. It is disabled (not toggleable, visually muted) while `settings.enableMp3IndexSeeking` is true.
+  - Add an info icon that uses a new `settingInfo` entry, following the `enableMp3IndexSeeking` pattern (~:255, ~:566).
+  - Add the default `enableMp3IndexSeekingOffline: false` in data (~:208) and in any settings init/merge code.
+  - Mark each change `segment-skip`.
+- Modify: `strings/en-us.json`, `strings/de.json` (sorted, case-sensitive ASCII):
+
+| Key | en-us | de |
+|---|---|---|
+| `LabelEnableMp3IndexSeekingOffline` | Enable mp3 index seeking for offline playback | MP3-Index-Seeking bei Offline-Wiedergabe aktivieren |
+| `LabelEnableMp3IndexSeekingOfflineHelp` | Uses index seeking only for downloaded episodes, so seeking in local MP3 files is exact while streaming stays fast. Required for skip segments in MP3 episodes. Takes effect the next time playback is started. | Nutzt Index-Seeking nur für heruntergeladene Episoden: Springen in lokalen MP3-Dateien ist exakt, Streaming bleibt schnell. Für Segmente in MP3-Episoden erforderlich. Wirkt ab dem nächsten Start der Wiedergabe. |
+| `ToastSegmentsNeedAccurateSeeking` | Skip segments need accurate seeking. Enable mp3 index seeking (for offline playback) in settings, then restart playback. | Segmente benötigen genaues Springen. Aktiviere MP3-Index-Seeking (bei Offline-Wiedergabe) in den Einstellungen und starte die Wiedergabe neu. |
+
+- [ ] **Step 1: Implement and check sorting/JSON validity** (same Python check as Task 7).
+- [ ] **Step 2: Build:** `nix develop -c bash -c 'npm run generate && npx cap sync android && cd android && ./gradlew assembleDebug'`
+- [ ] **Step 3: Commit:** `feat(segments): add offline mp3 index seeking setting`
+
+### Task 12: Grey out segment UI when not accurate
+
+**Files:**
+- Modify: `components/segments/SegmentControls.vue`.
+  - Render when `available` (as now). Read `accurate` from `getSegments` on mount and on session change.
+  - If `!accurate`: both icons use a muted, disabled look. A tap shows `$toast.info(ToastSegmentsNeedAccurateSeeking)` (or the closest existing toast level) and does nothing else. Any pending mark is cleared.
+- `SegmentNotice.vue` and `SegmentsModal.vue` need no gating, because native emits nothing when inactive. Verify the modal cannot be opened while `!accurate`.
+
+- [ ] **Step 1: Implement.**
+- [ ] **Step 2: Build** (same command as Task 11). Commit: `feat(segments): grey out segment controls without accurate seeking`
+
+### Task 13: On-device check of the gating (append to Task 9)
+
+- [ ] Streamed MP3 episode with both settings off: the icons are greyed and the toast appears. Existing segments are **not** skipped and no notice is shown.
+- [ ] Downloaded MP3 episode with only the offline setting on (after restarting playback): the feature works. Seeking is exact, and the same preview sounds identical on repeated attempts.
+- [ ] Streamed episode with the offline setting on: still greyed, and streaming seeks stay fast.
+- [ ] Global setting on: the offline toggle shows on and is disabled. Turning the global setting off restores the offline toggle's own value.
+- [ ] A non-MP3 (M4A) episode, if available: the feature is active with both settings off.
+- [ ] Then continue the remaining Task 9 checklist (items 1–20 and the measurements), on a downloaded episode with accurate seeking.
