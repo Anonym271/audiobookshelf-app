@@ -1,0 +1,177 @@
+package com.audiobookshelf.app.plugins
+
+import android.os.Handler
+import android.os.Looper
+import com.audiobookshelf.app.MainActivity
+import com.audiobookshelf.app.segments.SegmentEventListener
+import com.audiobookshelf.app.segments.SegmentEvents
+import com.audiobookshelf.app.segments.SegmentSkipManager
+import com.audiobookshelf.app.segments.SkipSegment
+import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
+import com.getcapacitor.JSArray
+import com.getcapacitor.JSObject
+import com.getcapacitor.Plugin
+import com.getcapacitor.PluginCall
+import com.getcapacitor.PluginMethod
+import com.getcapacitor.annotation.CapacitorPlugin
+
+@CapacitorPlugin(name = "AbsSegments")
+class AbsSegments : Plugin() {
+  private val jacksonMapper = jacksonObjectMapper()
+  private lateinit var mainActivity: MainActivity
+
+  override fun load() {
+    mainActivity = activity as MainActivity
+    SegmentEvents.listener =
+        object : SegmentEventListener {
+          override fun onSegmentSkipped(segmentId: String, fromMs: Long, toMs: Long) {
+            val ret = JSObject()
+            ret.put("segmentId", segmentId)
+            ret.put("fromMs", fromMs)
+            ret.put("toMs", toMs)
+            notifyListeners("onSegmentSkipped", ret)
+          }
+
+          override fun onInsideSegment(segmentId: String?) {
+            val ret = JSObject()
+            ret.put("segmentId", segmentId ?: JSObject.NULL)
+            notifyListeners("onInsideSegment", ret)
+          }
+
+          override fun onSegmentsChanged(segments: List<SkipSegment>) {
+            val ret = JSObject()
+            ret.put("segments", segmentsToJson(segments))
+            notifyListeners("onSegmentsChanged", ret)
+          }
+
+          override fun onPreviewEnded() {
+            notifyListeners("onPreviewEnded", JSObject())
+          }
+        }
+  }
+
+  override fun handleOnDestroy() {
+    SegmentEvents.listener = null
+    super.handleOnDestroy()
+  }
+
+  private fun segmentsToJson(segments: List<SkipSegment>) =
+      JSArray(jacksonMapper.writeValueAsString(segments))
+
+  private fun segmentToJson(segment: SkipSegment) =
+      JSObject(jacksonMapper.writeValueAsString(segment))
+
+  /** Runs [block] on the main thread with the manager, or rejects when the player is not ready. */
+  private fun withManager(call: PluginCall, block: (SegmentSkipManager) -> Unit) {
+    Handler(Looper.getMainLooper()).post {
+      if (!mainActivity.isPlayerNotificationServiceInitialized()) {
+        call.reject("Player not ready")
+        return@post
+      }
+      block(mainActivity.foregroundService.segmentSkipManager)
+    }
+  }
+
+  @PluginMethod
+  fun getSegments(call: PluginCall) {
+    withManager(call) { manager ->
+      val ret = JSObject()
+      ret.put("segments", segmentsToJson(manager.segments()))
+      ret.put("available", manager.isAvailable())
+      call.resolve(ret)
+    }
+  }
+
+  @PluginMethod
+  fun getCurrentTimeMs(call: PluginCall) {
+    withManager(call) {
+      val ret = JSObject()
+      ret.put("value", mainActivity.foregroundService.getCurrentTime())
+      call.resolve(ret)
+    }
+  }
+
+  @PluginMethod
+  fun addSegment(call: PluginCall) {
+    val startMs = call.getLong("startMs")
+    val endMs = call.getLong("endMs")
+    withManager(call) { manager ->
+      val segment = if (startMs != null && endMs != null) manager.add(startMs, endMs) else null
+      resolveSegment(call, segment)
+    }
+  }
+
+  @PluginMethod
+  fun updateSegment(call: PluginCall) {
+    val id = call.getString("id")
+    val startMs = call.getLong("startMs")
+    val endMs = call.getLong("endMs")
+    withManager(call) { manager ->
+      val segment =
+          if (id != null && startMs != null && endMs != null) manager.update(id, startMs, endMs)
+          else null
+      resolveSegment(call, segment)
+    }
+  }
+
+  private fun resolveSegment(call: PluginCall, segment: SkipSegment?) {
+    if (segment == null) {
+      call.reject("invalid")
+      return
+    }
+    val ret = JSObject()
+    ret.put("segment", segmentToJson(segment))
+    call.resolve(ret)
+  }
+
+  @PluginMethod
+  fun deleteSegment(call: PluginCall) {
+    val id = call.getString("id")
+    withManager(call) { manager ->
+      if (id != null) manager.delete(id)
+      call.resolve()
+    }
+  }
+
+  @PluginMethod
+  fun previewSegment(call: PluginCall) {
+    val id = call.getString("id")
+    withManager(call) { manager ->
+      if (id != null) manager.previewSegment(id)
+      call.resolve()
+    }
+  }
+
+  @PluginMethod
+  fun previewTransition(call: PluginCall) {
+    val id = call.getString("id")
+    withManager(call) { manager ->
+      if (id != null) manager.previewTransition(id)
+      call.resolve()
+    }
+  }
+
+  @PluginMethod
+  fun stopPreview(call: PluginCall) {
+    withManager(call) { manager ->
+      manager.stopPreview()
+      call.resolve()
+    }
+  }
+
+  @PluginMethod
+  fun skipCurrentSegment(call: PluginCall) {
+    withManager(call) { manager ->
+      manager.skipCurrent()
+      call.resolve()
+    }
+  }
+
+  @PluginMethod
+  fun undoLastSkip(call: PluginCall) {
+    withManager(call) { manager ->
+      manager.undoLastSkip()
+      call.resolve()
+    }
+  }
+}

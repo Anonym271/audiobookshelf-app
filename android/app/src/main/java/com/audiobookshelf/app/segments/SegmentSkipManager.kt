@@ -76,6 +76,9 @@ class SegmentSkipManager(private val service: PlayerNotificationService) {
 
   fun segments(): List<SkipSegment> = segments
 
+  /** True when the current session is a podcast episode played locally (not cast). */
+  fun isAvailable(): Boolean = isActive && key != null
+
   fun add(startMs: Long, endMs: Long): SkipSegment? {
     if (!isActive) return null
     val k = key ?: return null
