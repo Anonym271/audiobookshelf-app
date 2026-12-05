@@ -191,3 +191,7 @@ The rule is evaluated in `preparePlayer`, because the extractor flags are fixed 
 - Measured on downloaded VBR MP3 episodes with MP3 index seeking enabled.
 - Start markers are delivered within 2–9 ms of the scheduled position (logcat during earlier testing).
 - No audible part of the segment start is heard at 1.0×, and skips and previews land precisely. No lead constant is needed.
+
+## Known issues
+- In landscape fullscreen the segment notice sits above the player track vertically, but it is centred on the whole screen rather than horizontally over the track column. Accepted for now; a fix would centre it over `#playerTrack`.
+- Checklist item 8 (nudging a segment while the playhead is inside it) was not verified on device.
