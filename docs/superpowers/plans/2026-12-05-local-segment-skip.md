@@ -14,7 +14,8 @@
 
 - Tasks 1–8 are done on branch `feature/local-segment-skip`, task-reviewed and final-reviewed (Opus), and the review fixes are in. The SDD workspace was deleted; a new run needs a fresh ledger.
 - Task 9 (on device) is partly done. Creating and editing segments and both previews work. Two bugs were found and fixed: `a1b16c41` (Capacitor `getLong`) and `06497a2a` (outro end). Skipping was unreliable on VBR MP3 without index seeking; see spec **Amendment 1**.
-- **Next:** Tasks 10–13 below (accurate-seeking gating and the offline index-seeking setting), then the rest of Task 9 on device, then finishing the branch. Nothing is pushed or merged.
+- Tasks 10–12 are done (run 2, 2026-12-05): `36f02fd2`, `a37e27f4` (fix: `available` stays independent of `accurate`), `e592692e`, `ada5af67`. Task-reviewed, and the amendment range was reviewed as a whole: no Critical/Important findings.
+- **Next:** Task 13 on device, then the rest of Task 9 on device, then finishing the branch. Nothing is pushed or merged.
 
 ## Global Constraints
 
@@ -432,4 +433,6 @@ Global constraints above still apply. Extra constraints:
 - [ ] Streamed episode with the offline setting on: still greyed, and streaming seeks stay fast.
 - [ ] Global setting on: the offline toggle shows on and is disabled. Turning the global setting off restores the offline toggle's own value.
 - [ ] A non-MP3 (M4A) episode, if available: the feature is active with both settings off.
+- [ ] Downloaded MP3 episode with the offline setting **off**: greyed (local MP3 detection relies on the track `mimeType`, because local paths are `content://` URIs).
+- [ ] Segments modal open while switching to an episode without accurate seeking: no previews or edits take effect (the modal may stay open; acceptable).
 - [ ] Then continue the remaining Task 9 checklist (items 1–20 and the measurements), on a downloaded episode with accurate seeking.
