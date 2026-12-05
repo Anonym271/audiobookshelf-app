@@ -18,6 +18,12 @@ object SegmentStore {
     }
   }
 
+  /** Like [get] but lets Paper read errors propagate. */
+  fun getStrict(key: String): List<SkipSegment> {
+    val stored: ArrayList<SkipSegment>? = Paper.book(BOOK).read(key)
+    return stored?.sortedBy { it.startMs } ?: emptyList()
+  }
+
   fun put(key: String, segments: List<SkipSegment>) {
     if (segments.isEmpty()) {
       Paper.book(BOOK).delete(key)
@@ -39,6 +45,18 @@ object SegmentStore {
       Log.e(TAG, "Failed to read all segments", e)
       emptyMap()
     }
+  }
+
+  /** Like [getAll] but lets Paper read errors propagate, so callers never act on partial data. */
+  fun getAllStrict(): Map<String, List<SkipSegment>> {
+    val book = Paper.book(BOOK)
+    val result = LinkedHashMap<String, List<SkipSegment>>()
+    for (key in book.allKeys) {
+      val stored: ArrayList<SkipSegment>? = book.read(key)
+      val list = stored?.sortedBy { it.startMs } ?: emptyList()
+      if (list.isNotEmpty()) result[key] = list
+    }
+    return result
   }
 
   /** Deletes every stored segment, including `local:` keys. */

@@ -67,6 +67,21 @@ object SegmentTransfer {
     return ExportResult(mapper.writeValueAsString(root), episodes, segments, skippedLocal)
   }
 
+  /** Reads at most [maxBytes] bytes; returns null when the stream holds more than that. */
+  fun readLimited(stream: java.io.InputStream, maxBytes: Int): ByteArray? {
+    val out = java.io.ByteArrayOutputStream()
+    val buf = ByteArray(8192)
+    var total = 0
+    while (true) {
+      val n = stream.read(buf)
+      if (n < 0) break
+      total += n
+      if (total > maxBytes) return null
+      out.write(buf, 0, n)
+    }
+    return out.toByteArray()
+  }
+
   fun parse(
       json: String,
       nowMs: Long,
@@ -76,6 +91,8 @@ object SegmentTransfer {
         try {
           mapper.readTree(json)
         } catch (e: Exception) {
+          null
+        } catch (e: StackOverflowError) {
           null
         }
     if (root == null || root.isMissingNode || root.isNull) {

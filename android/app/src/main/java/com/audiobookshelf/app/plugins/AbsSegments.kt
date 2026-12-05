@@ -26,6 +26,8 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+private const val MAX_IMPORT_BYTES = 5 * 1024 * 1024
+
 @CapacitorPlugin(name = "AbsSegments")
 class AbsSegments : Plugin() {
   private val jacksonMapper = jacksonObjectMapper()
@@ -277,19 +279,37 @@ class AbsSegments : Plugin() {
       call.reject("read_failed")
       return
     }
+    var tooLarge = false
     val text =
         try {
           activity.contentResolver.openInputStream(uri)?.use {
-            String(it.readBytes(), Charsets.UTF_8)
+            val bytes = SegmentTransfer.readLimited(it, MAX_IMPORT_BYTES)
+            if (bytes == null) {
+              tooLarge = true
+              null
+            } else {
+              String(bytes, Charsets.UTF_8)
+            }
           }
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
           null
         }
+    if (tooLarge) {
+      call.reject("wrong_format")
+      return
+    }
     if (text == null) {
       call.reject("read_failed")
       return
     }
-    when (val parsed = SegmentTransfer.parse(text, System.currentTimeMillis())) {
+    val result =
+        try {
+          SegmentTransfer.parse(text, System.currentTimeMillis())
+        } catch (e: Throwable) {
+          call.reject("read_failed")
+          return
+        }
+    when (val parsed = result) {
       is SegmentTransfer.ParseResult.Failure ->
           call.reject(parsed.reason.name.lowercase(Locale.ROOT))
       is SegmentTransfer.ParseResult.Ok -> {

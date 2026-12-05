@@ -144,4 +144,24 @@ class SegmentTransferTest {
     val r = SegmentTransfer.merge(listOf(seg("a", 30_000, 40_000)), listOf(seg("b", 10_000, 20_000), seg("c", 50_000, 60_000)))
     assertEquals(listOf(10_000L, 30_000L, 50_000L), r.segments.map { it.startMs })
   }
+
+  // --- readLimited / robustness ---
+  @Test fun readLimited_underLimit() {
+    val r = SegmentTransfer.readLimited(java.io.ByteArrayInputStream(ByteArray(5)), 10)
+    assertEquals(5, r!!.size)
+  }
+
+  @Test fun readLimited_exactlyAtLimit() {
+    val r = SegmentTransfer.readLimited(java.io.ByteArrayInputStream(ByteArray(10)), 10)
+    assertEquals(10, r!!.size)
+  }
+
+  @Test fun readLimited_overLimit() {
+    assertEquals(null, SegmentTransfer.readLimited(java.io.ByteArrayInputStream(ByteArray(11)), 10))
+  }
+
+  @Test fun parse_deeplyNestedDoesNotThrow() {
+    val r = SegmentTransfer.parse("[".repeat(100_000), 0L)
+    assertTrue(r is SegmentTransfer.ParseResult.Failure)
+  }
 }
