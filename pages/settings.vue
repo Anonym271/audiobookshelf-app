@@ -183,6 +183,17 @@
       </div>
     </template>
 
+    <!-- segment-skip -->
+    <template v-if="!isiOS">
+      <p class="uppercase text-xs font-semibold text-fg-muted mb-2 mt-10">{{ $strings.HeaderSegmentBackup }}</p>
+      <p class="text-sm text-fg-muted mb-3">{{ $strings.LabelSegmentBackupHelp }}</p>
+      <div class="flex items-center gap-2 py-2">
+        <ui-btn small class="flex-1" :disabled="segmentBusy" @click="exportSegments">{{ $strings.ButtonExportSegments }}</ui-btn>
+        <ui-btn small class="flex-1" :disabled="segmentBusy" @click="importSegments">{{ $strings.ButtonImportSegments }}</ui-btn>
+      </div>
+      <ui-btn small color="error" class="w-full mt-1" :disabled="segmentBusy" @click="deleteAllSegments">{{ $strings.ButtonDeleteAllSegments }}</ui-btn>
+    </template>
+
     <div v-show="loading" class="w-full h-full absolute top-0 left-0 flex items-center justify-center z-10">
       <ui-loading-indicator />
     </div>
@@ -195,6 +206,7 @@
 
 <script>
 import { Dialog } from '@capacitor/dialog'
+import { AbsSegments } from '@/plugins/capacitor/AbsSegments' // segment-skip
 import jumpLabelMixin from '@/mixins/jumpLabel'
 
 export default {
@@ -204,6 +216,7 @@ export default {
       loading: false,
       deviceData: null,
       showMoreMenuDialog: false,
+      segmentBusy: false, // segment-skip
       showSleepTimerLengthModal: false,
       showAutoSleepTimerRewindLengthModal: false,
       moreMenuSetting: '',
@@ -588,6 +601,111 @@ export default {
     toggleEnableMp3IndexSeeking() {
       this.settings.enableMp3IndexSeeking = !this.settings.enableMp3IndexSeeking
       this.saveSettings()
+    },
+    // segment-skip
+    segmentErrorCode(error) {
+      return String(error?.message || error?.code || error || '')
+    },
+    // segment-skip
+    async confirmDestructiveSegmentAction(title, lead) {
+      const result = await Dialog.confirm({
+        title,
+        message: `${lead}\n\n${this.$strings.MessageSegmentsLossWarning}`,
+        okButtonTitle: this.$strings.ButtonDelete,
+        cancelButtonTitle: this.$strings.ButtonCancel
+      })
+      return !!result.value
+    },
+    // segment-skip
+    async exportSegments() {
+      if (this.segmentBusy) return
+      this.segmentBusy = true
+      try {
+        const res = await AbsSegments.exportSegments()
+        if (res.cancelled) return
+        if (!res.segments) {
+          this.$toast.info(this.$strings.ToastSegmentsExportEmpty)
+        } else {
+          this.$toast.success(this.$getString('ToastSegmentsExported', [res.segments, res.episodes]))
+        }
+        if (res.skippedLocalEpisodes > 0) {
+          this.$toast.info(this.$getString('ToastSegmentsExportSkippedLocal', [res.skippedLocalEpisodes]))
+        }
+      } catch (error) {
+        console.error('Failed to export segments', error)
+        this.$toast.error(this.$strings.ToastSegmentsWriteFailed)
+      } finally {
+        this.segmentBusy = false
+      }
+    },
+    // segment-skip
+    async importSegments() {
+      if (this.segmentBusy) return
+      this.segmentBusy = true
+      try {
+        let picked
+        try {
+          picked = await AbsSegments.pickImportFile()
+        } catch (error) {
+          console.error('Failed to read segment file', error)
+          const code = this.segmentErrorCode(error)
+          if (code === 'wrong_format' || code === 'not_json') this.$toast.error(this.$strings.ToastSegmentsImportNotSegmentFile)
+          else if (code === 'unsupported_version') this.$toast.error(this.$strings.ToastSegmentsImportNewerVersion)
+          else if (code === 'no_usable_segments') this.$toast.error(this.$strings.ToastSegmentsImportNoUsable)
+          else this.$toast.error(this.$strings.ToastSegmentsImportReadFailed)
+          return
+        }
+        if (picked.cancelled) return
+
+        const summary = this.$getString('MessageImportSegmentsSummary', [picked.segments, picked.episodes, picked.invalid])
+        // Step 1: Merge (default) or go on to other options
+        const mergeChoice = await Dialog.confirm({
+          title: this.$strings.HeaderImportSegments,
+          message: `${summary}\n\n${this.$strings.MessageImportSegmentsMergeInfo}`,
+          okButtonTitle: this.$strings.ButtonMerge,
+          cancelButtonTitle: this.$strings.ButtonOtherOptions
+        })
+        let mode = 'merge'
+        if (!mergeChoice.value) {
+          // Step 2: Replace or cancel (cancel leaves everything untouched)
+          const replaceChoice = await Dialog.confirm({
+            title: this.$strings.HeaderImportSegments,
+            message: `${summary}\n\n${this.$strings.MessageImportSegmentsOtherInfo}`,
+            okButtonTitle: this.$strings.ButtonReplace,
+            cancelButtonTitle: this.$strings.ButtonCancel
+          })
+          if (!replaceChoice.value) return
+          // Step 3: strong confirmation
+          if (!(await this.confirmDestructiveSegmentAction(this.$strings.HeaderReplaceAllSegments, this.$strings.MessageReplaceAllSegmentsLead))) return
+          mode = 'replace'
+        }
+
+        try {
+          const res = await AbsSegments.applyImport({ mode })
+          if (mode === 'merge') this.$toast.success(this.$getString('ToastSegmentsMerged', [res.added, res.skipped]))
+          else this.$toast.success(this.$getString('ToastSegmentsReplaced', [res.added]))
+        } catch (error) {
+          console.error('Failed to apply segment import', error)
+          this.$toast.error(this.$strings.ToastSegmentsWriteFailed)
+        }
+      } finally {
+        this.segmentBusy = false
+      }
+    },
+    // segment-skip
+    async deleteAllSegments() {
+      if (this.segmentBusy) return
+      this.segmentBusy = true
+      try {
+        if (!(await this.confirmDestructiveSegmentAction(this.$strings.HeaderDeleteAllSegments, this.$strings.MessageDeleteAllSegmentsLead))) return
+        await AbsSegments.deleteAllSegments()
+        this.$toast.success(this.$strings.ToastSegmentsDeleted)
+      } catch (error) {
+        console.error('Failed to delete all segments', error)
+        this.$toast.error(this.$strings.ToastSegmentsWriteFailed)
+      } finally {
+        this.segmentBusy = false
+      }
     },
     // segment-skip
     toggleEnableMp3IndexSeekingOffline() {

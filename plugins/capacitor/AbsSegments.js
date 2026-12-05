@@ -32,6 +32,18 @@ class AbsSegmentsWeb extends WebPlugin {
   async undoLastSkip() {
     return {}
   }
+  async exportSegments() {
+    return { cancelled: true }
+  }
+  async pickImportFile() {
+    return { cancelled: true }
+  }
+  async applyImport() {
+    return {}
+  }
+  async deleteAllSegments() {
+    return {}
+  }
 }
 
 const AbsSegments = registerPlugin('AbsSegments', {
