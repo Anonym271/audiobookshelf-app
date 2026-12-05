@@ -239,7 +239,7 @@ class SegmentSkipManager(private val service: PlayerNotificationService) {
     suppressed.add(id)
     internalSeek(segment.startMs)
     scheduleStop(segment.endMs)
-    service.play()
+    startPlayingForPreview()
   }
 
   /** Plays the lead-in, the skip and the lead-out around a segment, then restores. */
@@ -248,6 +248,12 @@ class SegmentSkipManager(private val service: PlayerNotificationService) {
     val segment = segments.find { it.id == id } ?: return
     beginPreview(segment.id, transition = true)
     internalSeek(maxOf(0L, segment.startMs - PREVIEW_CONTEXT_MS))
+    startPlayingForPreview()
+  }
+
+  private fun startPlayingForPreview() {
+    // Deterministic: do not rely on the async SEEK discontinuity to reset the auto-rewind
+    com.audiobookshelf.app.player.PlayerListener.lastPauseTime = 0
     service.play()
   }
 
