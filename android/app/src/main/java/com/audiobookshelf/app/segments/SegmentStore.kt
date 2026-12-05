@@ -25,4 +25,24 @@ object SegmentStore {
       Paper.book(BOOK).write(key, ArrayList(segments.sortedBy { it.startMs }))
     }
   }
+
+  /** All stored segment lists keyed by segment key, including `local:` keys. */
+  fun getAll(): Map<String, List<SkipSegment>> {
+    return try {
+      val result = LinkedHashMap<String, List<SkipSegment>>()
+      for (key in Paper.book(BOOK).allKeys) {
+        val list = get(key)
+        if (list.isNotEmpty()) result[key] = list
+      }
+      result
+    } catch (e: Exception) {
+      Log.e(TAG, "Failed to read all segments", e)
+      emptyMap()
+    }
+  }
+
+  /** Deletes every stored segment, including `local:` keys. */
+  fun clearAll() {
+    Paper.book(BOOK).destroy()
+  }
 }
