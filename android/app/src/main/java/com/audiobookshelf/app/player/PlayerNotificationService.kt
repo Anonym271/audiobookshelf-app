@@ -503,7 +503,7 @@ class PlayerNotificationService : MediaBrowserServiceCompat() {
         val extractorsFactory = DefaultExtractorsFactory()
         extractorsFactory.setConstantBitrateSeekingEnabled(true)
 
-        if (DeviceManager.deviceData.deviceSettings?.enableMp3IndexSeeking == true) {
+        if (segmentSkipManager.indexSeekingFor(playbackSession)) { // segment-skip
           // @see
           // https://exoplayer.dev/troubleshooting.html#why-is-seeking-inaccurate-in-some-mp3-files
           extractorsFactory.setMp3ExtractorFlags(Mp3Extractor.FLAG_ENABLE_INDEX_SEEKING)
@@ -519,7 +519,7 @@ class PlayerNotificationService : MediaBrowserServiceCompat() {
         val extractorsFactory = DefaultExtractorsFactory()
         extractorsFactory.setConstantBitrateSeekingEnabled(true)
 
-        if (DeviceManager.deviceData.deviceSettings?.enableMp3IndexSeeking == true) {
+        if (segmentSkipManager.indexSeekingFor(playbackSession)) { // segment-skip
           // @see
           // https://exoplayer.dev/troubleshooting.html#why-is-seeking-inaccurate-in-some-mp3-files
           extractorsFactory.setMp3ExtractorFlags(Mp3Extractor.FLAG_ENABLE_INDEX_SEEKING)

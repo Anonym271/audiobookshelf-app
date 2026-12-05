@@ -52,4 +52,22 @@ object SegmentLogic {
     val idx = trackStartOffsetsMs.indexOfLast { it <= globalMs }.coerceAtLeast(0)
     return idx to (globalMs - trackStartOffsetsMs[idx])
   }
+
+  private val MP3_MIME_TYPES = setOf("audio/mpeg", "audio/mp3", "audio/mpeg3", "audio/x-mpeg")
+
+  fun isMp3Track(mimeType: String?, pathOrUrl: String?): Boolean {
+    if (mimeType != null && mimeType.trim().lowercase() in MP3_MIME_TYPES) return true
+    val path = pathOrUrl?.substringBefore('?')?.substringBefore('#') ?: return false
+    return path.endsWith(".mp3", ignoreCase = true)
+  }
+
+  fun indexSeekingEnabled(globalEnabled: Boolean, offlineEnabled: Boolean, isLocal: Boolean): Boolean =
+      globalEnabled || (isLocal && offlineEnabled)
+
+  /** Each track pair is (mimeType, path or URL). */
+  fun isAccurateSeeking(
+      isHls: Boolean,
+      tracks: List<Pair<String?, String?>>,
+      indexSeeking: Boolean
+  ): Boolean = isHls || tracks.none { isMp3Track(it.first, it.second) } || indexSeeking
 }

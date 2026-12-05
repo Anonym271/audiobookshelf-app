@@ -155,6 +155,7 @@ data class DeviceSettings(
         var jumpBackwardsTime: Int,
         var jumpForwardTime: Int,
         var enableMp3IndexSeeking: Boolean,
+        var enableMp3IndexSeekingOffline: Boolean = false, // segment-skip
         var disableShakeToResetSleepTimer: Boolean,
         var shakeSensitivity: ShakeSensitivitySetting,
         var lockOrientation: LockOrientationSetting,
@@ -184,6 +185,7 @@ data class DeviceSettings(
               jumpBackwardsTime = 10,
               jumpForwardTime = 10,
               enableMp3IndexSeeking = false,
+              enableMp3IndexSeekingOffline = false, // segment-skip
               disableShakeToResetSleepTimer = false,
               shakeSensitivity = ShakeSensitivitySetting.MEDIUM,
               lockOrientation = LockOrientationSetting.NONE,

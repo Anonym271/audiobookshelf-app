@@ -78,6 +78,7 @@ class AbsSegments : Plugin() {
       val ret = JSObject()
       ret.put("segments", segmentsToJson(manager.segments()))
       ret.put("available", manager.isAvailable())
+      ret.put("accurate", manager.isAccurate())
       ret.put("insideSegmentId", manager.insideSegmentId() ?: JSObject.NULL)
       call.resolve(ret)
     }

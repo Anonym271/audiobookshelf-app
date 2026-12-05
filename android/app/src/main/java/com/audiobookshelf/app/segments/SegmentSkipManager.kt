@@ -32,11 +32,25 @@ class SegmentSkipManager(private val service: PlayerNotificationService) {
   private var previewIsTransition = false
   private var previewStopMessage: PlayerMessage? = null
 
+  private var accurate = false
+
   private val isActive: Boolean
-    get() = service.currentPlayer === service.mPlayer
+    get() = service.currentPlayer === service.mPlayer && accurate
+
+  /** Whether index seeking applies to [session]; shared with the extractor setup so they agree. */
+  fun indexSeekingFor(session: com.audiobookshelf.app.data.PlaybackSession): Boolean {
+    val settings = com.audiobookshelf.app.device.DeviceManager.deviceData.deviceSettings
+    return SegmentLogic.indexSeekingEnabled(
+        settings?.enableMp3IndexSeeking == true,
+        settings?.enableMp3IndexSeekingOffline == true,
+        session.isLocal)
+  }
+
+  fun isAccurate(): Boolean = accurate
 
   fun onSessionPrepared() {
-    if (!isActive) return
+    accurate = false
+    if (service.currentPlayer !== service.mPlayer) return
     cancelMessages()
     resetPreview(notify = true)
     suppressed.clear()
@@ -44,8 +58,14 @@ class SegmentSkipManager(private val service: PlayerNotificationService) {
     pendingInternalSeeks = 0
     expectedLandingMs = null
     val session = service.currentPlaybackSession
+    accurate =
+        session != null &&
+            SegmentLogic.isAccurateSeeking(
+                session.isHLS,
+                session.audioTracks.map { it.mimeType to it.contentUrl },
+                indexSeekingFor(session))
     key =
-        if (session != null && session.isPodcastEpisode) {
+        if (accurate && session != null && session.isPodcastEpisode) {
           SegmentLogic.segmentKey(
               session.libraryItemId,
               session.episodeId,
@@ -130,6 +150,7 @@ class SegmentSkipManager(private val service: PlayerNotificationService) {
   }
 
   fun clear() {
+    accurate = false
     cancelMessages()
     resetPreview(notify = true)
     expectedLandingMs = null
