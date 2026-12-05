@@ -203,8 +203,8 @@ class SegmentSkipManager(private val service: PlayerNotificationService) {
   }
 
   private fun emitInside() {
-    val inside = SegmentLogic.segmentAt(segments, service.getCurrentTime())
-    SegmentEvents.listener?.onInsideSegment(inside?.id)
+    // insideSegmentId() is null for an inactive session, so no stale "inside" state is shown
+    SegmentEvents.listener?.onInsideSegment(insideSegmentId())
   }
 
   private fun cancelMessages() {
