@@ -234,8 +234,17 @@ class SegmentSkipManager(private val service: PlayerNotificationService) {
     if (!previewing) lastSkipped = segment
     if (outro) {
       val lastIndex = service.mPlayer.mediaItemCount - 1
+      // Prefer the player's own duration of the last item: the server-reported
+      // duration can be shorter than what ExoPlayer considers the end (e.g. VBR
+      // MP3 estimates), and seeking short of that end keeps playing the outro.
+      val timeline = service.mPlayer.currentTimeline
+      val playerDurationMs =
+          if (lastIndex >= 0 && lastIndex < timeline.windowCount)
+              timeline.getWindow(lastIndex, com.google.android.exoplayer2.Timeline.Window()).durationMs
+          else com.google.android.exoplayer2.C.TIME_UNSET
       val lastDurationMs =
-          service.currentPlaybackSession?.audioTracks?.lastOrNull()?.durationMs ?: 0L
+          if (playerDurationMs != com.google.android.exoplayer2.C.TIME_UNSET) playerDurationMs
+          else service.currentPlaybackSession?.audioTracks?.lastOrNull()?.durationMs ?: 0L
       pendingInternalSeeks++
       service.mPlayer.seekTo(lastIndex, lastDurationMs)
     } else {
