@@ -16,8 +16,8 @@
 - Task 9 (on device) is partly done. Creating and editing segments and both previews work. Two bugs were found and fixed: `a1b16c41` (Capacitor `getLong`) and `06497a2a` (outro end). Skipping was unreliable on VBR MP3 without index seeking; see spec **Amendment 1**.
 - Tasks 10–12 are done (run 2, 2026-12-05): `36f02fd2`, `a37e27f4` (fix: `available` stays independent of `accurate`), `e592692e`, `ada5af67`. Task-reviewed, and the amendment range was reviewed as a whole: no Critical/Important findings.
 - Task 13 passed on device (2026-12-05): gating, greyed controls and the offline setting behave as specified.
-- Task 9 partly confirmed on device: manual rewind into a segment shows "Skip"; play/pause inside a segment; outro ends and marks the episode finished (item 7, second half); notification control and screen off/locked (item 3).
-- **Next:** the rest of Task 9 on device, then finishing the branch. Nothing is pushed or merged.
+- Task 9 confirmed on device: items 2, 3, 5 (auto-rewind lands at the segment end), 6, 7, 10; manual rewind into a segment shows "Skip"; play/pause inside a segment. Item 8 deliberately left open. Measurement: no audible segment start; skips are precise (no lead constant needed). Found and fixed: the notice covered the progress bar in the fullscreen player (`9199368d`, needs a device re-check).
+- **Next:** re-check the notice position (fullscreen, with and without the total track, rotated), then finishing the branch. Nothing is pushed or merged.
 
 ## Global Constraints
 

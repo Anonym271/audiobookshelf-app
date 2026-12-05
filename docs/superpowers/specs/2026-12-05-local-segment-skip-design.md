@@ -186,3 +186,8 @@ The rule is evaluated in `preparePlayer`, because the extractor flags are fixed 
 - `a1b16c41`: Capacitor's `PluginCall.getLong()` returns null for values stored as `Integer`, so every add/update was rejected as "invalid". Millisecond args are now read as any `Number`.
 - `06497a2a`: an outro skip now seeks to the player's own duration of the last media item (the server-reported duration can be shorter than ExoPlayer's end, which kept the outro playing with a growing "remaining" time).
 - Not a bug: dragging the progress bar only works from the (invisible) cursor at the current position. That is upstream behaviour; upstream commit `e0747e3f` also clips the cursor's touch target to the 6 px track.
+
+## Measurements (2026-12-05)
+- Measured on downloaded VBR MP3 episodes with MP3 index seeking enabled.
+- Start markers are delivered within 2–9 ms of the scheduled position (logcat during earlier testing).
+- No audible part of the segment start is heard at 1.0×, and skips and previews land precisely. No lead constant is needed.
