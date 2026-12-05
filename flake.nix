@@ -33,11 +33,13 @@
       devShells.${system}.default = pkgs.mkShell {
         packages = [
           pkgs.nodejs_22 # nodejs_20 was removed from nixpkgs (EOL); see plan
-          pkgs.jdk17
+          pkgs.jdk21 # Capacitor 7 compiles with release 21 (CI uses 21 too)
           androidsdk
         ];
 
-        JAVA_HOME = pkgs.jdk17.home;
+        JAVA_HOME = pkgs.jdk21.home;
+        # app/build.gradle pins jvmToolchain(17): make JDK 17 discoverable
+        GRADLE_OPTS = "-Dorg.gradle.java.installations.paths=${pkgs.jdk17.home}";
         ANDROID_HOME = sdkRoot;
         ANDROID_SDK_ROOT = sdkRoot;
         # Nuxt 2 / webpack 4 needs the legacy OpenSSL provider on Node >= 17
