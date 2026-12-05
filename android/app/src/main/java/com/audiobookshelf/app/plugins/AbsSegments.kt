@@ -1,11 +1,16 @@
 package com.audiobookshelf.app.plugins
 
+import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.Intent
 import android.os.Handler
 import android.os.Looper
 import com.audiobookshelf.app.MainActivity
+import com.audiobookshelf.app.segments.SegmentBackup
 import com.audiobookshelf.app.segments.SegmentEventListener
 import com.audiobookshelf.app.segments.SegmentEvents
 import com.audiobookshelf.app.segments.SegmentSkipManager
+import com.audiobookshelf.app.segments.SegmentTransfer
 import com.audiobookshelf.app.segments.SkipSegment
 import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import com.getcapacitor.JSArray
@@ -13,12 +18,19 @@ import com.getcapacitor.JSObject
 import com.getcapacitor.Plugin
 import com.getcapacitor.PluginCall
 import com.getcapacitor.PluginMethod
+import com.getcapacitor.annotation.ActivityCallback
 import com.getcapacitor.annotation.CapacitorPlugin
+import androidx.activity.result.ActivityResult
+import java.io.IOException
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @CapacitorPlugin(name = "AbsSegments")
 class AbsSegments : Plugin() {
   private val jacksonMapper = jacksonObjectMapper()
   private lateinit var mainActivity: MainActivity
+  private var pendingImport: SegmentTransfer.ParseResult.Ok? = null
 
   override fun load() {
     mainActivity = activity as MainActivity
@@ -179,6 +191,155 @@ class AbsSegments : Plugin() {
     withManager(call) { manager ->
       manager.undoLastSkip()
       call.resolve()
+    }
+  }
+
+  /** Reloads the manager from the store after a store-wide change, if a player is running. */
+  private fun reloadManagerIfReady() {
+    Handler(Looper.getMainLooper()).post {
+      if (mainActivity.isPlayerNotificationServiceInitialized()) {
+        mainActivity.foregroundService.segmentSkipManager.reloadFromStore()
+      }
+    }
+  }
+
+  private fun launchDialog(call: PluginCall, intent: Intent, callback: String) {
+    try {
+      startActivityForResult(call, intent, callback)
+    } catch (e: ActivityNotFoundException) {
+      call.reject("no_file_provider")
+    }
+  }
+
+  @PluginMethod
+  fun exportSegments(call: PluginCall) {
+    val date = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+    val intent =
+        Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+          addCategory(Intent.CATEGORY_OPENABLE)
+          type = "application/json"
+          putExtra(Intent.EXTRA_TITLE, "skip-segments-$date.json")
+        }
+    launchDialog(call, intent, "exportSegmentsResult")
+  }
+
+  @ActivityCallback
+  private fun exportSegmentsResult(call: PluginCall?, result: ActivityResult) {
+    if (call == null) return
+    val uri = result.data?.data
+    if (result.resultCode != Activity.RESULT_OK) {
+      call.resolve(JSObject().put("cancelled", true))
+      return
+    }
+    if (uri == null) {
+      call.reject("write_failed")
+      return
+    }
+    try {
+      val export = SegmentBackup.export()
+      val stream = activity.contentResolver.openOutputStream(uri, "wt")
+      if (stream == null) {
+        call.reject("write_failed")
+        return
+      }
+      stream.use { it.write(export.json.toByteArray(Charsets.UTF_8)) }
+      val ret = JSObject()
+      ret.put("episodes", export.episodes)
+      ret.put("segments", export.segments)
+      ret.put("skippedLocalEpisodes", export.skippedLocalEpisodes)
+      call.resolve(ret)
+    } catch (e: Exception) {
+      call.reject("write_failed")
+    }
+  }
+
+  @PluginMethod
+  fun pickImportFile(call: PluginCall) {
+    pendingImport = null
+    val intent =
+        Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+          addCategory(Intent.CATEGORY_OPENABLE)
+          type = "*/*"
+        }
+    launchDialog(call, intent, "pickImportFileResult")
+  }
+
+  @ActivityCallback
+  private fun pickImportFileResult(call: PluginCall?, result: ActivityResult) {
+    if (call == null) return
+    pendingImport = null
+    val uri = result.data?.data
+    if (result.resultCode != Activity.RESULT_OK) {
+      call.resolve(JSObject().put("cancelled", true))
+      return
+    }
+    if (uri == null) {
+      call.reject("read_failed")
+      return
+    }
+    val text =
+        try {
+          activity.contentResolver.openInputStream(uri)?.use {
+            String(it.readBytes(), Charsets.UTF_8)
+          }
+        } catch (e: Exception) {
+          null
+        }
+    if (text == null) {
+      call.reject("read_failed")
+      return
+    }
+    when (val parsed = SegmentTransfer.parse(text, System.currentTimeMillis())) {
+      is SegmentTransfer.ParseResult.Failure ->
+          call.reject(parsed.reason.name.lowercase(Locale.ROOT))
+      is SegmentTransfer.ParseResult.Ok -> {
+        pendingImport = parsed
+        val ret = JSObject()
+        ret.put("episodes", parsed.episodes.size)
+        ret.put("segments", parsed.episodes.values.sumOf { it.size })
+        ret.put("invalid", parsed.invalidCount)
+        call.resolve(ret)
+      }
+    }
+  }
+
+  @PluginMethod
+  fun applyImport(call: PluginCall) {
+    val mode =
+        when (call.getString("mode")) {
+          "merge" -> SegmentBackup.ImportMode.MERGE
+          "replace" -> SegmentBackup.ImportMode.REPLACE
+          else -> null
+        }
+    val pending = pendingImport
+    if (pending == null || mode == null) {
+      call.reject("no_pending_import")
+      return
+    }
+    pendingImport = null
+    try {
+      val summary = SegmentBackup.applyImport(pending, mode)
+      val ret = JSObject()
+      ret.put("episodes", summary.episodes)
+      ret.put("added", summary.added)
+      ret.put("skipped", summary.skipped)
+      reloadManagerIfReady()
+      call.resolve(ret)
+    } catch (e: Exception) {
+      reloadManagerIfReady()
+      call.reject("write_failed")
+    }
+  }
+
+  @PluginMethod
+  fun deleteAllSegments(call: PluginCall) {
+    try {
+      SegmentBackup.deleteAll()
+      reloadManagerIfReady()
+      call.resolve()
+    } catch (e: Exception) {
+      reloadManagerIfReady()
+      call.reject("write_failed")
     }
   }
 }
