@@ -10,6 +10,7 @@ import java.util.UUID
 class SegmentSkipManager(private val service: PlayerNotificationService) {
   private val tag = "SegmentSkip"
   private val PREVIEW_CONTEXT_MS = 5000L
+  private val STOP_END_MARGIN_MS = 250L
 
   private data class Marker(val segmentId: String, val isStart: Boolean)
 
@@ -278,7 +279,10 @@ class SegmentSkipManager(private val service: PlayerNotificationService) {
     previewIsTransition = transition
   }
 
-  private fun scheduleStop(ms: Long) {
+  private fun scheduleStop(requestedMs: Long) {
+    // Messages at the very end of the media may not be delivered; stop safely before it
+    val duration = service.getDuration()
+    val ms = if (duration > 0) minOf(requestedMs, maxOf(0L, duration - STOP_END_MARGIN_MS)) else requestedMs
     val offsets = trackOffsets()
     val (window, offset) = SegmentLogic.toTrackPosition(ms, offsets)
     previewStopMessage =
