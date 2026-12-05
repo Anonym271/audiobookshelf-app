@@ -7,7 +7,7 @@
     </template>
     <div class="w-full h-full overflow-hidden absolute top-0 left-0 flex items-center justify-center" @click="show = false">
       <div class="w-full rounded-lg bg-primary border border-border overflow-y-auto overflow-x-hidden relative mt-16" style="max-height: 80vh" @click.stop.prevent>
-        <div v-for="segment in segments" :key="segment.id" class="px-4 py-3 border-b border-fg/10">
+        <div v-for="segment in displaySegments" :key="segment.id" class="px-4 py-3 border-b border-fg/10">
           <div class="flex items-center">
             <p class="font-mono text-base">{{ formatMs(segment.startMs) }} – {{ formatMs(segment.endMs) }}</p>
             <div class="flex-grow" />
@@ -47,6 +47,9 @@ export default {
   data() {
     return {
       segments: [],
+      targets: {},
+      pendingCount: 0,
+      nudgeQueue: Promise.resolve(),
       // { id, kind: 'segment' | 'transition' } while a preview runs
       preview: null,
       steps: [
@@ -68,6 +71,9 @@ export default {
     },
     sessionId() {
       return this.$store.getters['getCurrentPlaybackSessionId']
+    },
+    displaySegments() {
+      return this.segments.map((seg) => (this.targets[seg.id] ? { ...seg, ...this.targets[seg.id] } : seg))
     }
   },
   watch: {
@@ -102,15 +108,28 @@ export default {
         console.error('[SegmentsModal] Failed to load segments', error)
       }
     },
-    async nudge(segment, edge, delta) {
-      const startMs = edge === 'start' ? segment.startMs + delta : segment.startMs
-      const endMs = edge === 'end' ? segment.endMs + delta : segment.endMs
-      try {
-        await AbsSegments.updateSegment({ id: segment.id, startMs, endMs })
-      } catch (error) {
-        // Keep the old values
-        this.$toast.error(this.$strings.ToastSegmentInvalid)
+    nudge(segment, edge, delta) {
+      // Compute from the latest requested values so rapid taps accumulate
+      const base = this.targets[segment.id] || { startMs: segment.startMs, endMs: segment.endMs }
+      const target = {
+        startMs: edge === 'start' ? base.startMs + delta : base.startMs,
+        endMs: edge === 'end' ? base.endMs + delta : base.endMs
       }
+      this.targets = { ...this.targets, [segment.id]: target }
+      this.pendingCount++
+      // Serialize native calls so they apply in tap order
+      this.nudgeQueue = this.nudgeQueue.then(async () => {
+        try {
+          await AbsSegments.updateSegment({ id: segment.id, ...target })
+        } catch (error) {
+          // Drop the queued targets for this segment and restore the stored values
+          const { [segment.id]: dropped, ...rest } = this.targets
+          this.targets = rest
+          this.$toast.error(this.$strings.ToastSegmentInvalid)
+        }
+        if (--this.pendingCount === 0) this.targets = {}
+        if (!this.pendingCount) await this.loadSegments()
+      })
     },
     async deleteSegment(segment) {
       try {
